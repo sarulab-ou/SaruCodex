@@ -55,7 +55,7 @@ public partial class MainWindow : Window
         _tray = new Forms.NotifyIcon { Icon = new System.Drawing.Icon(iconStream), Text = "SaruCodex — チャット一覧", Visible = true };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("一覧を表示", null, (_, _) => Dispatcher.Invoke(RestoreWindow));
-        menu.Items.Add("更新", null, (_, _) => Dispatcher.Invoke(async () => await LoadAsync(false)));
+        menu.Items.Add("一覧を再読み込み", null, (_, _) => Dispatcher.Invoke(async () => await LoadAsync(false)));
         menu.Items.Add("更新を確認…", null, (_, _) => Dispatcher.Invoke(ShowUpdate));
         menu.Items.Add("SaruCodexを終了", null, (_, _) => Dispatcher.Invoke(Quit));
         _tray.ContextMenuStrip = menu;
@@ -169,10 +169,13 @@ public partial class MainWindow : Window
         EmptyLabel.Text = "該当するチャットがありません。検索条件・履歴フォルダを確認してください。";
     }
 
-    public void RestoreWindow()
+    public void RestoreWindow() => RestoreWindow(maximize: false);
+
+    private void RestoreWindow(bool maximize)
     {
+        if (maximize) WindowState = WindowState.Maximized;
+        else if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         SetForegroundWindow(new WindowInteropHelper(this).Handle);
         SearchBox.Focus(); SearchBox.SelectAll();
@@ -231,12 +234,8 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
     }
-    private void Help_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button button) { button.ContextMenu.PlacementTarget = button; button.ContextMenu.IsOpen = true; }
-    }
     private void Usage_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "タイトル・保存された説明・作業フォルダを検索できます。\n\nCtrl+F / Ctrl+L: 検索　F5: 更新\nEnter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\n「終了」: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプの「更新を確認」で公開済みの安定版を確認できます。",
+        "タイトル・保存された説明・作業フォルダを検索できます。\n\nCtrl+F / Ctrl+L: 検索　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化して表示（有効化した場合）\nEnter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
         "SaruCodexの使い方", MessageBoxButton.OK, MessageBoxImage.Information);
     private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
         $"SaruCodex {UpdateWindow.CurrentVersion}\nWindows版Codexの外付けチャット管理アプリ\n\n既存のCodexが会話・実行・認証・承認を担当します。\nSaruCodexは独立した非公式の管理アプリです。",
@@ -293,18 +292,18 @@ public partial class MainWindow : Window
         if (_hotkeyRegistered) { UnregisterHotKey(handle, 1); _hotkeyRegistered = false; }
         if (HotkeyBox.IsChecked == true)
         {
-            _hotkeyRegistered = RegisterHotKey(handle, 1, 0x0001 | 0x0002 | 0x4000, 0x53);
+            _hotkeyRegistered = RegisterHotKey(handle, 1, 0x0001 | 0x0002 | 0x4000, 0x43);
             if (!_hotkeyRegistered)
             {
                 _settings.GlobalShortcut = false;
                 HotkeyBox.IsChecked = false;
-                MessageBox.Show(this, "Ctrl + Alt + S は登録できませんでした。他のアプリで使用中の可能性があります。", "ショートカット", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Ctrl + Alt + C は登録できませんでした。他のアプリで使用中の可能性があります。", "ショートカット", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
     }
     private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message == 0x0312 && wParam.ToInt32() == 1) { RestoreWindow(); handled = true; }
+        if (message == 0x0312 && wParam.ToInt32() == 1) { RestoreWindow(maximize: true); handled = true; }
         return IntPtr.Zero;
     }
     protected override void OnClosing(CancelEventArgs e)
