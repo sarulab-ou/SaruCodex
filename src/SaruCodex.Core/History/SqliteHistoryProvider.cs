@@ -19,6 +19,7 @@ public sealed class SqliteHistoryProvider(string codexHome) : IHistoryProvider
         if (query.PageSize is < 1 or > 500)
             throw new IntegrationException("1ページの件数は1〜500件で指定してください。");
         if (!Enum.IsDefined(query.Archive)) throw new IntegrationException("履歴フィルターが未対応です。");
+        query = query with { ThreadIds = NormalizeThreadIds(query.ThreadIds, token) };
         string signature = QuerySignature(query);
         PageCursor? cursor = DecodeCursor(query.Cursor, signature);
         var candidates = DiscoverDatabases(token);
@@ -94,6 +95,11 @@ public sealed class SqliteHistoryProvider(string codexHome) : IHistoryProvider
         string edgeJoin = schema.SpawnEdges ? " LEFT JOIN thread_spawn_edges e ON e.child_thread_id = t.id" : "";
         var clauses = new List<string> { "t.id IS NOT NULL", "t.id <> ''" };
         var parameters = new List<object?>();
+        if (query.ThreadIds is not null)
+        {
+            clauses.Add(query.ThreadIds.Count == 0 ? "0" : "t.id IN (" + string.Join(',', Enumerable.Repeat("?", query.ThreadIds.Count)) + ")");
+            parameters.AddRange(query.ThreadIds);
+        }
         if (query.Archive != ArchiveFilter.All)
         {
             clauses.Add("t.archived = ?");
@@ -170,8 +176,25 @@ public sealed class SqliteHistoryProvider(string codexHome) : IHistoryProvider
     private static long ParseTimestamp(string? value) => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed)
         ? parsed : throw new IntegrationException("保存履歴の更新日時形式が未対応です。");
 
+    private static IReadOnlyList<string>? NormalizeThreadIds(IReadOnlyList<string>? ids, CancellationToken token)
+    {
+        if (ids is null) return null;
+        var unique = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string? value in ids)
+        {
+            token.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            string id = value.Trim();
+            // SQLite's native UTF-8 string binding cannot represent an embedded terminator safely.
+            if (id.Contains('\0')) throw new IntegrationException("チャットIDの形式が不正です。");
+            unique.Add(id);
+            if (unique.Count > 500) throw new IntegrationException("1回の履歴取得で指定できるチャットIDは500件までです。");
+        }
+        return unique.Order(StringComparer.Ordinal).ToArray();
+    }
+
     private static string QuerySignature(HistoryQuery query) => Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new { Search = query.Search.Trim(), query.Archive, query.IncludeSubagents })));
+        JsonSerializer.SerializeToUtf8Bytes(new { Search = query.Search.Trim(), query.Archive, query.IncludeSubagents, query.ThreadIds })));
 
     private static PageCursor? DecodeCursor(string? encoded, string signature)
     {

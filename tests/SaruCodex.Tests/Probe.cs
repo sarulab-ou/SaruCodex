@@ -11,6 +11,45 @@ namespace SaruCodex.Tests;
 /// <summary>Explicitly requested, read-only local diagnostic. No titles, summaries, IDs, or environment values are printed.</summary>
 internal static class Probe
 {
+    public static async Task<int> CheckPinnedHistoryAsync(string codexHome)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var provider = new SqliteHistoryProvider(codexHome);
+            var query = new HistoryQuery();
+            var recent = await provider.ReadPageAsync(query, deadline.Token);
+            var older = recent.NextCursor is null ? null
+                : await provider.ReadPageAsync(query with { Cursor = recent.NextCursor }, deadline.Token);
+            var selectedIds = recent.Chats.Take(1).Concat(older?.Chats.TakeLast(1) ?? [])
+                .Select(chat => chat.Id).ToHashSet(StringComparer.Ordinal);
+            var pinned = await PinnedHistoryReader.ReadAsync(provider, query, () => selectedIds, deadline.Token);
+            var returnedIds = pinned.Select(chat => chat.Id).ToHashSet(StringComparer.Ordinal);
+            var recentIds = recent.Chats.Select(chat => chat.Id).ToHashSet(StringComparer.Ordinal);
+            var matches = selectedIds.SetEquals(returnedIds) && pinned.Count == returnedIds.Count;
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                mode = "read-only pinned history probe; no saved preference changes",
+                codexEnvironmentPresent = Environment.GetEnvironmentVariables().Keys.Cast<string>()
+                    .Any(key => key.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)),
+                firstPageRecords = recent.Chats.Count,
+                selectedRecords = selectedIds.Count,
+                returnedRecords = pinned.Count,
+                exactIdMatch = matches,
+                olderThanFirstPageReturned = returnedIds.Count(id => !recentIds.Contains(id)),
+                elapsedMilliseconds = watch.ElapsedMilliseconds
+            }));
+            return matches && selectedIds.Count > 0 ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is IntegrationException or OperationCanceledException)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { errorType = ex.GetType().Name,
+                reason = ex is IntegrationException ? ex.Message : "固定履歴の診断がタイムアウトしました。" }));
+            return 1;
+        }
+    }
+
     public static async Task<int> CheckUpdatesAsync()
     {
         using var client = new GithubUpdateClient();

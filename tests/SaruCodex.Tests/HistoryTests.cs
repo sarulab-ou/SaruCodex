@@ -33,6 +33,80 @@ internal static class HistoryTests
             var page = await Read(fixture, new HistoryQuery(PageSize: 2));
             Program.Equal(2, page.Chats.Count); Program.Check(page.NextCursor is null);
         });
+        add("history ID selection distinguishes null empty and normalized duplicate IDs", async () =>
+        {
+            using var fixture = new Fixture(); fixture.Insert("a"); fixture.Insert("b"); fixture.Insert("c");
+            Program.Equal(3, (await Read(fixture, new HistoryQuery(ThreadIds: null))).Chats.Count);
+            foreach (var ids in new IReadOnlyList<string>[] { [], ["", " ", "\t\r\n", null!], ["missing"] })
+            {
+                var page = await Read(fixture, new HistoryQuery(ThreadIds: ids));
+                Program.Equal(0, page.Chats.Count); Program.Check(page.NextCursor is null);
+            }
+            var selected = await Read(fixture, new HistoryQuery(ThreadIds: [" b ", "a", "b", "", "\ta\n"]));
+            Program.Check(selected.Chats.Select(chat => chat.Id).SequenceEqual(["b", "a"]));
+        });
+        add("history ID selection preserves search archive and subagent conditions", async () =>
+        {
+            using var fixture = new Fixture();
+            fixture.Insert("selected", name: "target"); fixture.Insert("unselected", name: "target");
+            fixture.Insert("different-title", name: "other"); fixture.Insert("archived", name: "target", archived: true);
+            fixture.Insert("child", name: "target", threadSource: "subagent");
+            string[] ids = ["selected", "different-title", "archived", "child"];
+            var query = new HistoryQuery(Search: "target", ThreadIds: ids);
+            Program.Equal("selected", (await Read(fixture, query)).Chats.Single().Id);
+            Program.Equal("archived", (await Read(fixture, query with { Archive = ArchiveFilter.Archived })).Chats.Single().Id);
+            var withChildren = await Read(fixture, query with { IncludeSubagents = true });
+            Program.Check(withChildren.Chats.Select(chat => chat.Id).ToHashSet().SetEquals(["selected", "child"]));
+            var all = await Read(fixture, query with { Archive = ArchiveFilter.All, IncludeSubagents = true });
+            Program.Check(all.Chats.Select(chat => chat.Id).ToHashSet().SetEquals(["selected", "archived", "child"]));
+        });
+        add("history ID selection binds values literally and rejects embedded terminators", async () =>
+        {
+            using var fixture = new Fixture(); fixture.Insert("ordinary");
+            const string unusual = "literal') OR 1=1 --";
+            fixture.Insert(unusual);
+            Program.Equal(unusual, (await Read(fixture, new HistoryQuery(ThreadIds: [unusual]))).Chats.Single().Id);
+            Program.Equal(0, (await Read(fixture, new HistoryQuery(ThreadIds: ["' OR 1=1 --", "%", "_"]))).Chats.Count);
+            await Program.Throws<IntegrationException>(() => Read(fixture, new HistoryQuery(ThreadIds: ["ordinary\0different"])));
+        });
+        add("history ID selection limits unique IDs per query instead of duplicate input count", async () =>
+        {
+            using var fixture = new Fixture(); fixture.Insert("id-0"); fixture.Insert("id-499");
+            var ids = Enumerable.Range(0, 500).Select(i => "id-" + i).ToArray();
+            Program.Equal(2, (await Read(fixture, new HistoryQuery(ThreadIds: ids))).Chats.Count);
+            Program.Equal(1, (await Read(fixture, new HistoryQuery(ThreadIds: Enumerable.Repeat("id-0", 750).ToArray()))).Chats.Count);
+            Program.Equal(2, (await Read(fixture, new HistoryQuery(ThreadIds: ids.Concat(["id-0", " "]).ToArray()))).Chats.Count);
+            await Program.Throws<IntegrationException>(() => Read(fixture, new HistoryQuery(ThreadIds: ids.Append("id-500").ToArray())));
+        });
+        add("history ID cursor accepts equivalent sets and rejects different selections", async () =>
+        {
+            using var fixture = new Fixture(); fixture.Insert("a"); fixture.Insert("b"); fixture.Insert("c"); fixture.Insert("d");
+            var first = await Read(fixture, new HistoryQuery(PageSize: 1, ThreadIds: ["c", "b", "a", "c"]));
+            Program.Equal("c", first.Chats.Single().Id); Program.Check(first.NextCursor is not null);
+            var next = await Read(fixture, new HistoryQuery(PageSize: 1, Cursor: first.NextCursor, ThreadIds: [" a ", "", "b", "c"]));
+            Program.Equal("b", next.Chats.Single().Id);
+            foreach (var ids in new IReadOnlyList<string>?[] { null, [], ["a", "b"], ["a", "b", "d"] })
+                await Program.Throws<IntegrationException>(() => Read(fixture, new HistoryQuery(Cursor: first.NextCursor, ThreadIds: ids)));
+            var unrestricted = await Read(fixture, new HistoryQuery(PageSize: 1));
+            await Program.Throws<IntegrationException>(() => Read(fixture, new HistoryQuery(Cursor: unrestricted.NextCursor, ThreadIds: ["a", "b", "c", "d"])));
+        });
+        add("history ID paging returns older selected chats with identical record details", async () =>
+        {
+            using var fixture = new Fixture(); fixture.Execute(ProjectSchema);
+            fixture.AddProject("project", "保存されたプロジェクト", @"C:\work");
+            for (int i = 0; i < 8; i++) fixture.Insert("id-" + i, name: "Title " + i, preview: "Preview " + i, cwd: @"C:\work", updated: Stamp - i);
+            var all = (await Read(fixture)).Chats.ToDictionary(chat => chat.Id);
+            string[] selected = ["id-3", "id-5", "id-7"];
+            var received = new List<ChatRecord>(); string? cursor = null;
+            do
+            {
+                var page = await Read(fixture, new HistoryQuery(PageSize: 2, Cursor: cursor, ThreadIds: selected));
+                received.AddRange(page.Chats); cursor = page.NextCursor;
+            } while (cursor is not null);
+            Program.Check(received.Select(chat => chat.Id).SequenceEqual(selected));
+            foreach (var chat in received) Program.Equal(all[chat.Id], chat);
+            Program.Equal(3, received.Select(chat => chat.Id).Distinct().Count());
+        });
         add("history title uses original name and falls back to title", async () =>
         {
             using var fixture = new Fixture(); fixture.Insert("1", title: "initial prompt", name: "元チャット名"); fixture.Insert("2", title: "元のtitle", name: "");
@@ -261,6 +335,8 @@ internal static class HistoryTests
             try
             {
                 var page = await Read(fixture); Program.Equal(1, page.Chats.Count); Program.Equal("保存名", page.Chats.Single().ProjectReferenceName);
+                var selected = await Read(fixture, new HistoryQuery(ThreadIds: ["1"]));
+                Program.Equal(page.Chats.Single(), selected.Chats.Single());
                 Program.Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(path))));
                 Program.Check(files.SequenceEqual(Directory.GetFiles(fixture.Root).Order()));
             }

@@ -7,8 +7,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using SaruCodex.Core;
 using SaruCodex.Core.History;
@@ -27,6 +30,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly DispatcherTimer _expiryTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<ChatRecord> _historyRows = new();
+    private readonly List<ChatRecord> _pinnedRows = new();
     private readonly HashSet<string> _pageCursors = new(StringComparer.Ordinal);
     private CancellationTokenSource? _operation;
     private string? _nextCursor;
@@ -106,12 +110,16 @@ public partial class MainWindow : Window
                 page = await _history.ReadPageAsync(query with { Cursor = page.NextCursor }, operation.Token);
                 fetched.AddRange(page.Chats);
             }
+            // Fetch saved pins independently of the recent page so older pins survive a restart.
+            var pinned = await PinnedHistoryReader.ReadAsync(_history, query, () => _settings.PinnedThreadIds, operation.Token);
             operation.Token.ThrowIfCancellationRequested();
             if (_operation != operation) return;
             if (!more) { _historyRows.Clear(); _pageCursors.Clear(); }
             var ids = _historyRows.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var chat in fetched)
                 if (ids.Add(chat.Id)) _historyRows.Add(chat);
+            _pinnedRows.Clear();
+            _pinnedRows.AddRange(pinned);
             _loadedQuery = query with { Cursor = null };
             _nextCursor = page.NextCursor;
             _historyError = null;
@@ -154,15 +162,17 @@ public partial class MainWindow : Window
     {
         if (_closed || !_ready) return;
         var now = DateTimeOffset.Now;
-        var rows = _historyRows
+        var loaded = _pinnedRows.Where(c => _settings.PinnedThreadIds.Contains(c.Id))
+            .Concat(_historyRows).DistinctBy(c => c.Id, StringComparer.Ordinal).ToArray();
+        var rows = loaded
             .Where(c => ChatMerge.Matches(c, SearchBox.Text, Filter, SubagentsBox.IsChecked == true, now))
-            .Select(c => new ChatRow(c, _historyError is not null)).ToArray();
+            .Select(c => new ChatRow(c, _historyError is not null, _settings.PinnedThreadIds.Contains(c.Id))).ToArray();
         _gridController.SetRows(rows);
         HistoryErrorBanner.Visibility = _historyError is null ? Visibility.Collapsed : Visibility.Visible;
         HistoryErrorTitle.Text = _historyFetched is null ? "× 保存履歴を取得できません" : "! 取得失敗 — 表示中の履歴は最新ではありません";
         HistoryErrorDetail.Text = _historyError ?? "";
         FetchedLabel.Text = $"履歴の最終取得: {(_historyFetched?.ToString("yyyy/MM/dd HH:mm:ss") ?? "未取得")}　{_historySource}";
-        CountLabel.Text = $"表示 {rows.Length} 件 / この検索で読込 {_historyRows.Count} 件　{(_nextCursor is null ? "ページ終端" : "次のページあり")}（全チャット件数ではありません）";
+        CountLabel.Text = $"表示 {rows.Length} 件 / この検索で読込 {loaded.Length} 件　{(_nextCursor is null ? "ページ終端" : "次のページあり")}（全チャット件数ではありません）";
         CountLabel.ToolTip = _historySource;
         MoreButton.IsEnabled = !_busy && _nextCursor is not null && _historyError is null;
         EmptyLabel.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -204,7 +214,54 @@ public partial class MainWindow : Window
     private void Chat_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         // Header double-click should resize a column, never launch an old selection.
-        if (ItemsControl.ContainerFromElement(ChatGrid, e.OriginalSource as DependencyObject) is DataGridRow) OpenSelected();
+        if (!IsInsideButton(e.OriginalSource as DependencyObject) &&
+            ItemsControl.ContainerFromElement(ChatGrid, e.OriginalSource as DependencyObject) is DataGridRow) OpenSelected();
+    }
+    private static bool IsInsideButton(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is ButtonBase) return true;
+            source = source is Visual or Visual3D ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source);
+        }
+        return false;
+    }
+    private void Pin_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // A double-click on the star is a single toggle, never a chat launch.
+        if (e.ClickCount > 1) e.Handled = true;
+    }
+    private void Pin_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        Pin_Click(sender, e);
+    }
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button { DataContext: ChatRow row }) return;
+        var id = row.Record.Id;
+        var wasPinned = _settings.PinnedThreadIds.Contains(id);
+        if (wasPinned) _settings.PinnedThreadIds.Remove(id);
+        else _settings.PinnedThreadIds.Add(id);
+        if (!_settings.Save())
+        {
+            if (wasPinned) _settings.PinnedThreadIds.Add(id);
+            else _settings.PinnedThreadIds.Remove(id);
+            MessageBox.Show(this, "固定の設定を保存できません。ローカルアプリデータのアクセス権を確認してください。", "固定の保存", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        ChatGrid.SelectedItem = row;
+        if (wasPinned)
+        {
+            _pinnedRows.RemoveAll(c => c.Id == id);
+            // Keep an older pin visible immediately after unpinning it.
+            if (!_historyRows.Any(c => c.Id == id)) _historyRows.Add(row.Record);
+        }
+        else if (!_pinnedRows.Any(c => c.Id == id)) _pinnedRows.Add(row.Record);
+        Render();
+        if (ChatGrid.SelectedItem is not null) ChatGrid.ScrollIntoView(ChatGrid.SelectedItem);
     }
     private void OpenSelected()
     {
@@ -223,7 +280,7 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.F5) { e.Handled = true; await LoadAsync(false); }
         else if (e.Key is Key.F or Key.L && Keyboard.Modifiers == ModifierKeys.Control) { SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; }
-        else if (e.Key == Key.Enter && ChatGrid.IsKeyboardFocusWithin) { OpenSelected(); e.Handled = true; }
+        else if (e.Key == Key.Enter && ChatGrid.IsKeyboardFocusWithin && !IsInsideButton(e.OriginalSource as DependencyObject)) { OpenSelected(); e.Handled = true; }
         else if (e.Key == Key.Escape) { Hide(); e.Handled = true; }
         else if (e.Key is Key.Down or Key.Enter && SearchBox.IsKeyboardFocusWithin && !_busy && ChatGrid.Items.Count > 0)
         {
@@ -235,7 +292,7 @@ public partial class MainWindow : Window
         }
     }
     private void Usage_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "タイトル・保存された説明・作業フォルダを検索できます。\n\nCtrl+F / Ctrl+L: 検索　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化して表示（有効化した場合）\nEnter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
+        "タイトル・保存された説明・作業フォルダを検索できます。\n☆: 一覧の上に固定　★: 固定を解除\n固定はSaruCodexだけに保存され、検索・絞り込み条件を守ります。\n\nCtrl+F / Ctrl+L: 検索　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化して表示（有効化した場合）\nEnter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
         "SaruCodexの使い方", MessageBoxButton.OK, MessageBoxImage.Information);
     private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
         $"SaruCodex {UpdateWindow.CurrentVersion}\nWindows版Codexの外付けチャット管理アプリ\n\n既存のCodexが会話・実行・認証・承認を担当します。\nSaruCodexは独立した非公式の管理アプリです。",
@@ -277,7 +334,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         _settings.HistoryDirectory = dialog.FolderName;
         _history = new SqliteHistoryProvider(_settings.CodexHome);
-        _historyRows.Clear(); _nextCursor = null; _historyFetched = null;
+        _historyRows.Clear(); _pinnedRows.Clear(); _nextCursor = null; _historyFetched = null;
         SaveSettings();
         await LoadAsync(false);
     }
@@ -327,8 +384,10 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
 }
 
-public sealed record ChatRow(ChatRecord Record, bool Stale)
+public sealed record ChatRow(ChatRecord Record, bool Stale, bool IsPinned = false)
 {
+    public string PinSymbol => IsPinned ? "★" : "☆";
+    public string PinAction => IsPinned ? "上部固定を解除" : "上に固定";
     public string Title => Record.Title;
     public string Status => Stale ? "? 取得失敗・不明" : RuntimeStates.Label(Record.State);
     public string ProjectReference => Record.ProjectReferenceName ?? "未取得";

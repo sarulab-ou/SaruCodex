@@ -13,11 +13,13 @@ internal static class Program
         if (args.Length > 0)
         {
             if (args.Length == 2 && args[0] == "--probe") return await Probe.RunAsync(args[1]);
+            if (args.Length == 2 && args[0] == "--probe-pins") return await Probe.CheckPinnedHistoryAsync(args[1]);
             if (args.Length == 1 && args[0] == "--check-updates") return await Probe.CheckUpdatesAsync();
-            Console.Error.WriteLine("Usage: SaruCodex.Tests [--probe <codexHome> | --check-updates]"); return 2;
+            Console.Error.WriteLine("Usage: SaruCodex.Tests [--probe <codexHome> | --probe-pins <codexHome> | --check-updates]"); return 2;
         }
         ModelTests();
         HistoryTests.Register(Add);
+        PinnedHistoryReaderTests.Register(Add);
         LiveTests.Register(Add);
         UpdateTests.Register(Add);
         var failed = 0;

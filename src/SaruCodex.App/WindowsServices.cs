@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using SaruCodex.Core;
 
@@ -29,23 +30,31 @@ public sealed class AppSettings
     public double Height { get; set; } = 850;
     public double[]? ColumnWidths { get; set; }
     public Dictionary<string, double>? ColumnWidthsById { get; set; }
+    public HashSet<string> PinnedThreadIds { get; set; } = new(StringComparer.Ordinal);
     public string CodexHome => string.IsNullOrWhiteSpace(HistoryDirectory)
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : HistoryDirectory;
     private static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SaruCodex", "settings.json");
 
-    public static AppSettings Load()
-    {
-        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
-    }
-    public bool Save()
+    public static AppSettings Load(string? settingsPath = null)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath ?? SettingsPath)) ?? new();
+            settings.PinnedThreadIds = (settings.PinnedThreadIds ?? new())
+                .Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).ToHashSet(StringComparer.Ordinal);
+            return settings;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+    }
+    public bool Save(string? settingsPath = null)
+    {
+        try
+        {
+            var path = settingsPath ?? SettingsPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var options = new JsonSerializerOptions { WriteIndented = true, IgnoreReadOnlyProperties = true };
-            File.WriteAllText(SettingsPath + ".tmp", JsonSerializer.Serialize(this, options));
-            File.Move(SettingsPath + ".tmp", SettingsPath, true);
+            File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(this, options));
+            File.Move(path + ".tmp", path, true);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }

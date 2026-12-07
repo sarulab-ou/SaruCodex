@@ -47,7 +47,7 @@ public sealed class ChatGridController
 
     public void SortBy(string member, ListSortDirection direction)
     {
-        if (!_grid.Columns.Any(column => column.SortMemberPath == member && column.Visibility == Visibility.Visible)) return;
+        if (!_grid.Columns.Any(column => column.CanUserSort && column.SortMemberPath == member && column.Visibility == Visibility.Visible)) return;
         _sortMember = member;
         _sortDirection = direction;
         ApplySort();
@@ -58,6 +58,7 @@ public sealed class ChatGridController
         using (_view.DeferRefresh())
         {
             _view.SortDescriptions.Clear();
+            _view.SortDescriptions.Add(new SortDescription(nameof(ChatRow.IsPinned), ListSortDirection.Descending));
             _view.SortDescriptions.Add(new SortDescription(_sortMember, _sortDirection));
             _view.SortDescriptions.Add(new SortDescription("Record.Id", ListSortDirection.Ascending));
         }
@@ -88,11 +89,11 @@ public sealed class ChatGridController
             };
         if (widths is null) return;
         foreach (var column in _grid.Columns)
-            if (widths.TryGetValue(column.SortMemberPath, out var width) && double.IsFinite(width) && width >= 60)
+            if (column.CanUserResize && widths.TryGetValue(column.SortMemberPath, out var width) && double.IsFinite(width) && width >= 60)
                 column.Width = new DataGridLength(Math.Min(1500, width));
     }
 
     public Dictionary<string, double> CaptureColumnWidths() => _grid.Columns
-        .Where(column => double.IsFinite(column.ActualWidth) && column.ActualWidth >= 60)
+        .Where(column => column.CanUserResize && double.IsFinite(column.ActualWidth) && column.ActualWidth >= 60)
         .ToDictionary(column => column.SortMemberPath, column => column.ActualWidth, StringComparer.Ordinal);
 }

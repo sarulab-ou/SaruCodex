@@ -13,7 +13,8 @@ public sealed record ChatRecord(
     string? Host = null, string? ProjectReferenceName = null);
 
 public sealed record HistoryQuery(string Search = "", ArchiveFilter Archive = ArchiveFilter.Current,
-    bool IncludeSubagents = false, int PageSize = 100, string? Cursor = null);
+    bool IncludeSubagents = false, int PageSize = 100, string? Cursor = null,
+    IReadOnlyList<string>? ThreadIds = null);
 public sealed record HistoryPage(IReadOnlyList<ChatRecord> Chats, string? NextCursor, string SourceDescription);
 public sealed record LiveSnapshot(ConnectionState Connection, IReadOnlyList<ChatRecord> Chats,
     string Message, DateTimeOffset CheckedAt);

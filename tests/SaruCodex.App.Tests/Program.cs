@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -124,6 +126,106 @@ internal static class Program
             fixture.Grid.ClickHeader(fixture.Title); Sequence(["a", "b"], fixture.Ids);
             fixture.Controller.SetRows([Row("c", "same"), Row("b", "same"), Row("a", "same")]);
             Sequence(["a", "b", "c"], fixture.Ids);
+        });
+        Test("pinned chats precede newer unpinned chats while both groups keep updated descending", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.SetRows([
+                Row("unpinned-new", "A", minute: 100),
+                Row("pinned-old", "B", minute: -100) with { IsPinned = true },
+                Row("unpinned-old", "C", minute: -50),
+                Row("pinned-new", "D", minute: -10) with { IsPinned = true }
+            ]);
+            Sequence(["pinned-new", "pinned-old", "unpinned-new", "unpinned-old"], fixture.Ids);
+            fixture.AssertArrow(ChatGridController.UpdatedMember, ListSortDirection.Descending);
+        });
+        Test("pinned groups remain first under ascending and descending title header sorts", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.SetRows([
+                Row("unpinned-a", "Alpha"), Row("pinned-z", "Zulu") with { IsPinned = true },
+                Row("unpinned-y", "Yankee"), Row("pinned-b", "Bravo") with { IsPinned = true }
+            ]);
+            fixture.Grid.ClickHeader(fixture.Title);
+            Sequence(["pinned-b", "pinned-z", "unpinned-a", "unpinned-y"], fixture.Ids);
+            fixture.AssertArrow("Title", ListSortDirection.Ascending);
+            fixture.Grid.ClickHeader(fixture.Title);
+            Sequence(["pinned-z", "pinned-b", "unpinned-y", "unpinned-a"], fixture.Ids);
+            fixture.AssertArrow("Title", ListSortDirection.Descending);
+        });
+        Test("pin and unpin replacements retain selected technical ID and selected sort", () =>
+        {
+            var fixture = new GridFixture(); var selected = Row("selected", "Zulu"); var other = Row("other", "Alpha");
+            fixture.Controller.SetRows([selected, other]); fixture.Grid.ClickHeader(fixture.Title); fixture.Grid.SelectedItem = selected;
+            var pinned = selected with { IsPinned = true };
+            fixture.Controller.SetRows([pinned, other]);
+            Sequence(["selected", "other"], fixture.Ids); Check(ReferenceEquals(pinned, fixture.Grid.SelectedItem));
+            var unpinned = pinned with { IsPinned = false };
+            fixture.Controller.SetRows([unpinned, other]);
+            Sequence(["other", "selected"], fixture.Ids); Check(ReferenceEquals(unpinned, fixture.Grid.SelectedItem));
+            fixture.AssertArrow("Title", ListSortDirection.Ascending);
+        });
+        Test("pinned groups survive an additional page and refreshed row objects", () =>
+        {
+            var fixture = new GridFixture(); var pinned = Row("pinned", "Pinned", project: "Beta", minute: -100) with { IsPinned = true };
+            fixture.Controller.SetRows([pinned, Row("existing", "Existing", project: "Zulu")]);
+            fixture.Grid.ClickHeader(fixture.Project); fixture.Grid.SelectedItem = pinned;
+            fixture.Controller.SetRows([
+                pinned, Row("existing", "Existing", project: "Zulu"),
+                Row("new-page", "New", project: "Alpha", minute: 500)
+            ]);
+            Sequence(["pinned", "new-page", "existing"], fixture.Ids);
+            var refreshed = pinned with { Record = pinned.Record with { Title = "Renamed title", UpdatedAt = Now.AddDays(-2) } };
+            fixture.Controller.SetRows([
+                refreshed, Row("existing", "Updated", project: "Zulu", minute: 1),
+                Row("new-page", "New", project: "Alpha", minute: 500),
+                Row("pinned-additional", "Additional", project: "Alpha", minute: -1000) with { IsPinned = true }
+            ]);
+            Sequence(["pinned-additional", "pinned", "new-page", "existing"], fixture.Ids);
+            Check(ReferenceEquals(refreshed, fixture.Grid.SelectedItem)); fixture.AssertArrow("ProjectReference", ListSortDirection.Ascending);
+        });
+        Test("pinned IDs round-trip in isolated settings without losing other preferences", () =>
+        {
+            using var fixture = new SettingsFixture();
+            const string first = "00000000-0000-4000-8000-000000000001";
+            const string second = "00000000-0000-4000-8000-000000000002";
+            var settings = new AppSettings
+            {
+                HistoryDirectory = @"C:\synthetic-history", AutoRefresh = false, GlobalShortcut = true,
+                Width = 1234, Height = 678,
+                ColumnWidthsById = new Dictionary<string, double> { ["Title"] = 321, ["ProjectReference"] = 234 },
+                PinnedThreadIds = new HashSet<string>(StringComparer.Ordinal) { first, second }
+            };
+            Check(settings.Save(fixture.Path), "isolated settings save failed");
+            using (var json = JsonDocument.Parse(File.ReadAllText(fixture.Path)))
+            {
+                var pins = json.RootElement.GetProperty("PinnedThreadIds");
+                Equal(JsonValueKind.Array, pins.ValueKind); Equal(2, pins.GetArrayLength());
+                Check(pins.EnumerateArray().All(value => value.ValueKind == JsonValueKind.String));
+                Check(pins.EnumerateArray().Select(value => value.GetString()).ToHashSet().SetEquals([first, second]));
+            }
+            var loaded = AppSettings.Load(fixture.Path);
+            Check(loaded.PinnedThreadIds.SetEquals([first, second]));
+            Equal(settings.HistoryDirectory, loaded.HistoryDirectory); Equal(false, loaded.AutoRefresh); Equal(true, loaded.GlobalShortcut);
+            Equal(1234d, loaded.Width); Equal(678d, loaded.Height);
+            Equal(321d, loaded.ColumnWidthsById!["Title"]); Equal(234d, loaded.ColumnWidthsById["ProjectReference"]);
+            loaded.PinnedThreadIds.Remove(first); Check(loaded.Save(fixture.Path));
+            Check(AppSettings.Load(fixture.Path).PinnedThreadIds.SetEquals([second]));
+        });
+        Test("legacy settings without pinned IDs and explicit null pins load as empty sets", () =>
+        {
+            using var fixture = new SettingsFixture();
+            foreach (var json in new[]
+            {
+                """{"AutoRefresh":false,"GlobalShortcut":true,"Width":1200,"Height":700}""",
+                """{"AutoRefresh":false,"GlobalShortcut":true,"Width":1200,"Height":700,"PinnedThreadIds":null}"""
+            })
+            {
+                File.WriteAllText(fixture.Path, json);
+                var loaded = AppSettings.Load(fixture.Path);
+                Check(loaded.PinnedThreadIds is not null); Equal(0, loaded.PinnedThreadIds!.Count);
+                Equal(false, loaded.AutoRefresh); Equal(true, loaded.GlobalShortcut); Equal(1200d, loaded.Width); Equal(700d, loaded.Height);
+            }
         });
         Test("status column is shown only on request and hidden sort falls back to updated descending", () =>
         {
@@ -275,6 +377,21 @@ internal static class Program
             var args = new DataGridSortingEventArgs(column);
             OnSorting(args);
             return args.Handled;
+        }
+    }
+
+    private sealed class SettingsFixture : IDisposable
+    {
+        private readonly string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SaruCodex.App.Tests-" + Guid.NewGuid().ToString("N"));
+        public string Path => System.IO.Path.Combine(root, "settings.json");
+        public SettingsFixture() => Directory.CreateDirectory(root);
+        public void Dispose()
+        {
+            string fullPath = System.IO.Path.GetFullPath(root);
+            if (!fullPath.StartsWith(System.IO.Path.GetFullPath(System.IO.Path.GetTempPath()), StringComparison.OrdinalIgnoreCase)
+                || !System.IO.Path.GetFileName(fullPath).StartsWith("SaruCodex.App.Tests-", StringComparison.Ordinal))
+                throw new InvalidOperationException("Unsafe fixture cleanup path");
+            Directory.Delete(fullPath, recursive: true);
         }
     }
 
