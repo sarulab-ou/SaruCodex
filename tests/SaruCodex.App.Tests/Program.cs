@@ -341,10 +341,10 @@ internal static class Program
             var fixture = new GridFixture();
             fixture.Controller.RestoreColumnWidths(null, [111, 222, 333, 999, 444, 888]);
             Equal(111d, fixture.Status.Width.Value); Equal(222d, fixture.Title.Width.Value);
-            Equal(333d, fixture.Columns["Location"].Width.Value); Equal(444d, fixture.Updated.Width.Value);
+            Equal(444d, fixture.Updated.Width.Value);
             Equal(190d, fixture.Project.Width.Value);
         });
-        Test("column width dictionary follows identity across column collection and display order changes", () =>
+        Test("column width dictionary ignores removed folder and follows identity across column order changes", () =>
         {
             var first = new GridFixture();
             first.Controller.RestoreColumnWidths(new Dictionary<string, double>
@@ -354,7 +354,8 @@ internal static class Program
             }, null);
             first.Controller.SetRuntimeAvailability(true); first.Layout();
             var captured = first.Controller.CaptureColumnWidths();
-            Equal(5, captured.Count); Equal(234d, captured["ProjectReference"]);
+            Equal(4, captured.Count); Equal(234d, captured["ProjectReference"]);
+            Check(!captured.ContainsKey("Location"));
             var second = new GridFixture(reverseColumns: true);
             second.Title.DisplayIndex = 1; second.Project.DisplayIndex = 0;
             second.Controller.RestoreColumnWidths(captured, [900, 900, 900, 900, 900, 900]);
@@ -369,7 +370,7 @@ internal static class Program
                 ["Location"] = -20, [ChatGridController.UpdatedMember] = 59, ["Status"] = 5000, ["removed-column"] = 600
             }, null);
             Equal(260d, fixture.Title.Width.Value); Equal(190d, fixture.Project.Width.Value);
-            Equal(230d, fixture.Columns["Location"].Width.Value); Equal(145d, fixture.Updated.Width.Value);
+            Equal(145d, fixture.Updated.Width.Value);
             Equal(1500d, fixture.Status.Width.Value);
             fixture.Controller.RestoreColumnWidths(null, [901, 902, 903, 904, 905]);
             Equal(260d, fixture.Title.Width.Value); Equal(190d, fixture.Project.Width.Value);
@@ -452,7 +453,7 @@ internal static class Program
 
         public GridFixture(bool reverseColumns = false)
         {
-            foreach (var (member, width) in new[] { ("Title", 260d), ("ProjectReference", 190d), ("Location", 230d), (ChatGridController.UpdatedMember, 145d), ("Status", 155d) })
+            foreach (var (member, width) in new[] { ("Title", 260d), ("ProjectReference", 190d), (ChatGridController.UpdatedMember, 145d), ("Status", 155d) })
                 Columns.Add(member, new DataGridTextColumn { Header = member, Binding = new Binding(member), SortMemberPath = member, Width = width });
             foreach (var column in reverseColumns ? Columns.Values.Reverse() : Columns.Values) Grid.Columns.Add(column);
             Status.Visibility = Visibility.Collapsed;

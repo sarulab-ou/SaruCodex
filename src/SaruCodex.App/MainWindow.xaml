@@ -77,7 +77,6 @@
               <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding Message.Tooltip}"/></Style></DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="取得元" Binding="{Binding SourceLabel}" SortMemberPath="SourceLabel" Width="120" ElementStyle="{StaticResource CellText}"/>
-            <DataGridTextColumn Header="作業フォルダ" Binding="{Binding Location}" SortMemberPath="Location" Width="1.4*" MinWidth="150" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn Header="更新日時" Binding="{Binding Updated}" Width="145" SortMemberPath="Record.UpdatedAt" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn x:Name="StatusColumn" Header="実行状態" Binding="{Binding Status}" SortMemberPath="Status" Width="155" Visibility="Collapsed" ElementStyle="{StaticResource CellText}"/>
           </DataGrid.Columns>

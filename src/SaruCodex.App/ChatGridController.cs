@@ -80,12 +80,12 @@ public sealed class ChatGridController
     public void RestoreColumnWidths(IReadOnlyDictionary<string, double>? widths, double[]? legacyWidths)
     {
         // Old positional layout: status, title, folder, preview, updated, kind.
-        // Migrate only retained identities. Preview/kind widths can never become project widths.
+        // Migrate only retained identities. Removed folder/preview/kind widths cannot shift to another column.
         if (widths is null && legacyWidths?.Length == 6)
             widths = new Dictionary<string, double>
             {
                 ["Status"] = legacyWidths[0], ["Title"] = legacyWidths[1],
-                ["Location"] = legacyWidths[2], [UpdatedMember] = legacyWidths[4]
+                [UpdatedMember] = legacyWidths[4]
             };
         if (widths is null) return;
         foreach (var column in _grid.Columns)

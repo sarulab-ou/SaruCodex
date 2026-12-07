@@ -31,23 +31,28 @@ foreach ($spec in @(@('0', '#FFFFFF'), @('0.5', '#FFFFFF'), @('0.5', '#0000FF'),
     [void]$gradient.AppendChild($stop)
 }
 [void]$defs.AppendChild($gradient)
+$interiorGradient = $gradient.CloneNode($true)
+$interiorGradient.SetAttribute('id', 'saruInterior')
+for ($i = 0; $i -lt 4; $i++) {
+    $interiorGradient.ChildNodes[$i].SetAttribute('stop-color', $(if ($i -lt 2) { '#000000' } else { '#FFFFFF' }))
+}
+[void]$defs.AppendChild($interiorGradient)
 [void]$document.DocumentElement.PrependChild($defs)
 $paths[0].SetAttribute('fill', 'url(#saruPalette)')
-# The first closed contour is the blossom's outer silhouette. A black underlay fills
-# every enclosed opening while the two-tone glyph preserves its original lines.
+# The first closed contour is the blossom's outer silhouette. The interior is black
+# above and white below; the two-tone glyph preserves its original lines.
 $pathData = $paths[0].GetAttribute('d')
 $outerContour = [regex]::Match($pathData, '^\s*[Mm][^Zz]+[Zz]')
 if (-not $outerContour.Success) { throw 'The closed outer silhouette is missing.' }
 $underlay = $document.CreateElement('path', $document.DocumentElement.NamespaceURI)
 $underlay.SetAttribute('d', $outerContour.Value)
-$underlay.SetAttribute('fill', '#000000')
+$underlay.SetAttribute('fill', 'url(#saruInterior)')
 [void]$document.DocumentElement.InsertBefore($underlay, $paths[0])
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'SaruCodex.svg'), $document.OuterXml)
 $geometry = [Windows.Media.Geometry]::Parse($pathData)
 $geometry.Freeze()
 $backgroundGeometry = [Windows.Media.Geometry]::Parse($outerContour.Value)
 $backgroundGeometry.Freeze()
-$backgroundBrush = [Windows.Media.Brushes]::Black
 $brush = New-Object Windows.Media.LinearGradientBrush
 $brush.MappingMode = [Windows.Media.BrushMappingMode]::Absolute
 $brush.StartPoint = New-Object Windows.Point(158, 158)
@@ -56,6 +61,11 @@ $brush.GradientStops.Add((New-Object Windows.Media.GradientStop([Windows.Media.C
 $brush.GradientStops.Add((New-Object Windows.Media.GradientStop([Windows.Media.Colors]::White, 0.5)))
 $brush.GradientStops.Add((New-Object Windows.Media.GradientStop([Windows.Media.Colors]::Blue, 0.5)))
 $brush.GradientStops.Add((New-Object Windows.Media.GradientStop([Windows.Media.Colors]::Blue, 1)))
+$backgroundBrush = $brush.Clone()
+for ($i = 0; $i -lt 4; $i++) {
+    $backgroundBrush.GradientStops[$i].Color = if ($i -lt 2) { [Windows.Media.Colors]::Black } else { [Windows.Media.Colors]::White }
+}
+$backgroundBrush.Freeze()
 $brush.Freeze()
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
 $frames = New-Object 'System.Collections.Generic.List[byte[]]'
@@ -93,4 +103,4 @@ try {
     }
     foreach ($frame in $frames) { $writer.Write([byte[]]$frame) }
 } finally { $writer.Dispose(); $output.Dispose() }
-Write-Output 'Generated SaruCodex.svg/.png/.ico; white upper lines, blue RGB(0,0,255) lower lines, black interior, transparent exterior; 16/24/32/48/64/128/256 px.'
+Write-Output 'Generated SaruCodex.svg/.png/.ico; white upper lines on black, blue RGB(0,0,255) lower lines on white, transparent exterior; 16/24/32/48/64/128/256 px.'
