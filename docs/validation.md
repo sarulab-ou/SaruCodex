@@ -249,6 +249,17 @@ ChatGPTクラウドで新規作成・改名・削除・アーカイブした後�
 
 既存Codexのデータ変更・停止は行っていません。上記は公開前のローカル検証時点の記録です。公開用の変更内容・検証範囲は [v0.1.4リリースノート](releases/v0.1.4.md) に記載しています。v0.1.3以前からのZIP方式への切替には、一度v0.1.4以降の配布版へ切り替える必要があります。
 
+## v0.1.5 ZIP更新確認用リリース（2026-12-07）
+
+- v0.1.4からの更新を利用者が確認できるよう、AppのVersionを0.1.5へ変更しました。アプリや更新処理の機能変更はありません。
+- `scripts/build.ps1 -Installer -PublishDirectory artifacts/release-v0.1.5/win-x64` でWindows Releaseビルド・配布物生成を実行。初回はサンドボックスによるNuGet接続拒否で停止し、接続可能な実行環境で再実行しました。ビルドは警告0・エラー0、Core139/139・WPF28/28、合計167件が成功しました。
+- アプリと更新ヘルパーのProductVersionはともに0.1.5。実行中のアプリを上書きしないよう、配布フォルダーを `artifacts/release-v0.1.5/win-x64/` に分けました。
+- 生成した実ZIPを本番の `UpdatePackage.StageAsync` と `VerifyStaged` で検証。474配布ファイル、展開217,450,981 bytes、全サイズ・SHA-256一致です。
+- ZIPのSHA-256は `9b85fa064e065bf36e4c16534c4b1ac6fd14a2ab1ba954db4f80baa46e15f58d`。
+- 初回用NSISは81,737,993 bytes、SHA-256は `63f0eafdef33c07647dddd3abe81a9dc155cf7d8e51e2cdcf4bd7dd765ef0fff`。SHA256SUMS.txtにZIP・NSISの両方を記載しています。
+
+既存SaruCodexの停止・更新操作は行っていません。実インストール先での差し替え・再起動の結果は、公開時点では未確認です。[v0.1.5リリースノート](releases/v0.1.5.md) に利用者向けの確認手順を記載しています。
+
 ## 未実施の条件
 
 - Codex を終了・再起動・更新した状態からの実機復旧。
