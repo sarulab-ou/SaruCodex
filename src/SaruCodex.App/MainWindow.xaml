@@ -68,7 +68,7 @@
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTextColumn Header="プロジェクト" Binding="{Binding ProjectReference}" SortMemberPath="ProjectReference" Width="190" MinWidth="100">
-              <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="保存DBのルートフォルダと作業フォルダが一意に完全一致したプロジェクト名です。現在の所属を保証する情報ではありません。"/></Style></DataGridTextColumn.HeaderStyle>
+              <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Codexは保存DBのルートフォルダと作業フォルダが一意に完全一致したプロジェクト名です。現在の所属を保証する情報ではありません。ChatGPTから取得した行は「ChatGPT Web」と表示します。"/></Style></DataGridTextColumn.HeaderStyle>
               <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding ProjectReferenceTooltip}"/></Style></DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" SortMemberPath="Title" Width="2*" MinWidth="200" ElementStyle="{StaticResource CellText}"/>

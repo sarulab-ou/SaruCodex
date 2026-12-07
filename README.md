@@ -2,7 +2,7 @@
 
 既存の Windows 版 Codex の保存チャットと、Codexが保持するChatGPT Webの一覧キャッシュを検索し、元のチャットへ移動するための外付けWindowsアプリです。日本語 UI、C# / .NET 10 / WPF で実装しています。
 
-最新版は **[v0.1.5](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.5)** です。v0.1.4からのZIP更新を確認できるよう、機能を変えずにバージョンを上げました。v0.1.4の「ヘルプ(H) → 更新を確認」から更新できます。
+最新版は **[v0.1.6](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.6)** です。ChatGPTから取得した行のプロジェクト欄を「ChatGPT Web」に変更しました。v0.1.4以降の「ヘルプ(H) → 更新を確認」からZIP方式で更新できます。
 
 **初版は保存履歴の閲覧・検索・元チャットへの移動に集中します。** 実行状態の取得・表示は行わず、利用できない絞り込みや未対応の常時表示も出しません。連携調査の結果と制約は [Codex 連携方式](docs/codex-integration.md) を参照してください。
 
@@ -10,9 +10,9 @@
 
 ## インストール・起動
 
-[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.5/SaruCodex_0.1.5_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.5/SaruCodex_0.1.5_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.5/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
+[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.6/SaruCodex_0.1.6_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.6/SaruCodex_0.1.6_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.6/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
 
-ダウンロードした `SaruCodex_0.1.5_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
+ダウンロードした `SaruCodex_0.1.6_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
 
 1. インストーラーを実行します。既定では現在のユーザーの `%LOCALAPPDATA%\Programs\SaruCodex` にインストールされ、管理者権限は不要です。
 2. スタートメニューの **SaruCodex** から開きます。デスクトップのショートカットはインストール完了画面で任意に作成できます。
@@ -95,7 +95,7 @@ dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --co
 - 検索対象はタイトル、説明、作業フォルダーです。検索は読み込んだ最近の行だけでなく、DB 内の条件に該当する履歴を対象にします。
 - 1 ページは取得元ごとに100件です。「次のページを取得」でそれぞれの続きを取得し、取得元・アカウント区分・IDで重複を除きます。表示件数・読み込んだ件数は **全チャット件数ではありません**。
 - 「すべて（未アーカイブ）」「最近更新（7日以内）」「アーカイブ」で絞り込めます。補助エージェントは初期状態では非表示で、チェックを入れると表示されます。
-- 「プロジェクト」は保存 DB の `projects` と `project_roots` を読み取り専用で照合します。Windows パスの区切り・大文字小文字・末尾区切り・拡張パス表記を正規化し、作業フォルダーが一意に完全一致する場合だけ保存名を表示します。子フォルダーは一致とせず、未一致・複数候補・未対応形式は「未取得」です。**現在の所属を保証する情報ではありません。** 見出しと各セルのツールチップに明示します。作業フォルダーとは別の列です。
+- Codex行の「プロジェクト」は保存 DB の `projects` と `project_roots` を読み取り専用で照合します。Windows パスの区切り・大文字小文字・末尾区切り・拡張パス表記を正規化し、作業フォルダーが一意に完全一致する場合だけ保存名を表示します。子フォルダーは一致とせず、未一致・複数候補・未対応形式は「未取得」です。**現在の所属を保証する情報ではありません。** 見出しと各セルのツールチップに明示します。作業フォルダーとは別の列です。
 - 実行状態の列や未対応バナーは表示しません。「実行中」「対応待ち・承認待ち」の絞り込みもありません。Codex側のピン留め、未読、実行状態をDBから推測しません。SaruCodexでの星による固定はCodexのピン留めとは独立しています。
 
 一覧の自動更新は任意で 60 秒間隔に設定できます。同じ検索条件での更新では、すでに読み込んだ範囲を保って取り直します。ウィンドウの最下部に履歴の最終取得時刻と保存元を表示し、失敗した場合だけ上部にエラーと前回の履歴であることを示します。通常起動・更新時に内部ライブ経路への接続確認は行いません。
@@ -108,7 +108,7 @@ dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --co
 - ChatGPTの対象は、調査したCodex版では **最近約30日に更新された未アーカイブ会話**です。全過去履歴・アーカイブ・一時チャットの同期ではありません。Codexが同期していない間は、保存された日時が現在から30日以内とは限りません。キャッシュから消えた行は次回成功した更新で一覧から除きますが、削除されたのか、古くなって対象外になったのかは推測しません。
 - アカウント別キャッシュが1件なら自動選択します。複数ある場合は「ChatGPTキャッシュ」で表示対象を選びます。識別用のラベルはログイン名ではなく、複数範囲を勝手に混ぜません。保存した選択先が消えても別アカウントへ自動切替しません。
 - ChatGPTの行はダブルクリック・Enter・「ChatGPTで開く」で既定ブラウザーの元チャットへ移動します。右クリックのURLコピーも `https://chatgpt.com/c/<thread-id>` になります。リンク先では該当アカウントへのログインが必要です。
-- 作業フォルダーは「—」、プロジェクト名は「未取得」です。キャッシュ内のプロジェクトIDから名前や現在の所属を推測しません。会話本文・最終メッセージ・実行状態は取得しません。
+- 作業フォルダーは「—」、プロジェクト欄は「ChatGPT Web」と表示します。これは取得元の表示で、ChatGPT内の個別プロジェクト名ではありません。キャッシュ内のプロジェクトIDから名前や現在の所属を推測しません。会話本文・最終メッセージ・実行状態は取得しません。
 - 下部の時刻は **ローカルキャッシュを読み取った時刻**です。クラウドと最新同期済みであることは保証しません。取得元ごとに失敗を分離し、前回の行を残す場合は取得元に「前回」と表示します。
 
 キャッシュが存在しない場合や形式が変わった場合もCodexの履歴は引き続き利用できます。条件と調査根拠は [ChatGPT同期調査](docs/chatgpt-sync-research.md) を参照してください。

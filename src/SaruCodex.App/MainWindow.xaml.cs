@@ -453,8 +453,8 @@ public sealed record ChatRow(ChatRecord Record, bool Stale, bool IsPinned = fals
     public string Title => Record.Title;
     public string SourceLabel => (Record.Source == ChatSource.ChatGpt ? "ChatGPT" : "Codex") + (Stale ? "（前回）" : "");
     public string Status => Stale ? "? 取得失敗・不明" : RuntimeStates.Label(Record.State);
-    public string ProjectReference => Record.ProjectReferenceName ?? "未取得";
-    public string ProjectReferenceTooltip => Record.Source == ChatSource.ChatGpt ? "ChatGPTのプロジェクト名はキャッシュから取得していません。プロジェクトIDから名前を推測しません。"
+    public string ProjectReference => Record.Source == ChatSource.ChatGpt ? "ChatGPT Web" : Record.ProjectReferenceName ?? "未取得";
+    public string ProjectReferenceTooltip => Record.Source == ChatSource.ChatGpt ? "ChatGPT Webから取得したチャットです。個別のプロジェクト名は取得していません。"
         : Record.ProjectReferenceName is null
         ? "保存DBから一意に完全一致するプロジェクト名を取得できません。未一致・複数候補・未対応の保存形式を含みます。"
         : $"{Record.ProjectReferenceName}\n保存DBのルートフォルダと作業フォルダの完全一致による参考情報です。現在の所属を保証しません。";

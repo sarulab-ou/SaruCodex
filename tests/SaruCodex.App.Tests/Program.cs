@@ -69,7 +69,7 @@ internal static class Program
         Test("source labels distinguish stale cache while unknown Web fields are not guessed", () =>
         {
             var web = new ChatRow(Row("id", "Web").Record with { Source = ChatSource.ChatGpt, AccountScope = "a", Project = "project-id" }, false);
-            Equal("ChatGPT", web.SourceLabel); Equal("未取得", web.ProjectReference); Equal("—", web.Location);
+            Equal("ChatGPT", web.SourceLabel); Equal("ChatGPT Web", web.ProjectReference); Equal("—", web.Location);
             Equal("ChatGPT（前回）", (web with { Stale = true }).SourceLabel);
             Equal("Codex", Row("id", "Codex").SourceLabel);
             Check(web.ProjectReferenceTooltip.Contains("取得していません"));
