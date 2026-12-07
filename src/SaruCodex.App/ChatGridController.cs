@@ -37,12 +37,12 @@ public sealed class ChatGridController
     public void SetRows(ChatRow[] rows)
     {
         if (_rows.SequenceEqual(rows)) return;
-        var selectedId = (_grid.SelectedItem as ChatRow)?.Record.Id;
+        var selectedId = (_grid.SelectedItem as ChatRow)?.Record.Key;
         _rows = rows;
         _view = new ListCollectionView(rows);
         _grid.ItemsSource = _view;
         ApplySort();
-        if (selectedId is not null) _grid.SelectedItem = rows.FirstOrDefault(row => row.Record.Id == selectedId);
+        if (selectedId is not null) _grid.SelectedItem = rows.FirstOrDefault(row => row.Record.Key == selectedId);
     }
 
     public void SortBy(string member, ListSortDirection direction)
@@ -60,7 +60,7 @@ public sealed class ChatGridController
             _view.SortDescriptions.Clear();
             _view.SortDescriptions.Add(new SortDescription(nameof(ChatRow.IsPinned), ListSortDirection.Descending));
             _view.SortDescriptions.Add(new SortDescription(_sortMember, _sortDirection));
-            _view.SortDescriptions.Add(new SortDescription("Record.Id", ListSortDirection.Ascending));
+            _view.SortDescriptions.Add(new SortDescription("Record.Key", ListSortDirection.Ascending));
         }
         foreach (var column in _grid.Columns)
             column.SortDirection = column.SortMemberPath == _sortMember ? _sortDirection : null;

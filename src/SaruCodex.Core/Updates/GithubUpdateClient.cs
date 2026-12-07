@@ -147,7 +147,7 @@ public sealed class GithubUpdateClient : IDisposable
     private static async Task VerifyStreamAsync(UpdateOffer offer, Stream input, Stream? output, IProgress<int>? progress, CancellationToken token)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] buffer = new byte[65536]; byte[] prefix = new byte[2]; int prefixLength = 0; long total = 0; int previous = -1;
+        byte[] buffer = new byte[65536]; byte[] prefix = new byte[4]; int prefixLength = 0; long total = 0; int previous = -1;
         int count;
         while ((count = await input.ReadAsync(buffer, token)) > 0)
         {
@@ -159,7 +159,7 @@ public sealed class GithubUpdateClient : IDisposable
             int percent = (int)(total * 100 / offer.Bytes);
             if (percent != previous) { previous = percent; progress?.Report(Math.Min(99, percent)); }
         }
-        if (total != offer.Bytes || prefixLength != 2 || prefix[0] != 'M' || prefix[1] != 'Z'
+        if (total != offer.Bytes || prefixLength != 4 || !prefix.AsSpan().SequenceEqual("PK\x03\x04"u8)
             || !CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(offer.Digest)))
             throw Failure("更新ファイルのSHA-256または形式が一致しません。更新は開始しません。");
     }
@@ -196,7 +196,7 @@ public sealed class GithubUpdateClient : IDisposable
     private static void ValidateOffer(UpdateOffer offer)
     {
         ArgumentNullException.ThrowIfNull(offer);
-        if (offer.Version is null || offer.Version.Build < 0 || offer.Version.Revision >= 0 || offer.Bytes is < 2 or > MaxPackageBytes
+        if (offer.Version is null || offer.Version.Build < 0 || offer.Version.Revision >= 0 || offer.Bytes is < 4 or > MaxPackageBytes
             || offer.Digest is null || offer.Digest.Length != 64 || !offer.Digest.All(Uri.IsHexDigit)
             || offer.FileName != FileName(offer.Version) || offer.DownloadUri is null || offer.ChecksumUri is null
             || !offer.DownloadUri.IsAbsoluteUri || !offer.ChecksumUri.IsAbsoluteUri
@@ -288,7 +288,7 @@ public sealed class GithubUpdateClient : IDisposable
     }
     private static string String(JsonElement element, string property) => element.TryGetProperty(property, out var item) && item.ValueKind == JsonValueKind.String
         ? item.GetString()! : "";
-    private static string FileName(Version version) => $"SaruCodex_{version}_x64-setup.exe";
+    private static string FileName(Version version) => $"SaruCodex_{version}_win-x64.zip";
     private static string AssetBase(Version version) => $"{Repository}/releases/download/v{version}/";
     private static IntegrationException Failure(string message) => new(message);
     public void Dispose() => client.Dispose();

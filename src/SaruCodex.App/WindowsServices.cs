@@ -10,13 +10,15 @@ namespace SaruCodex.App;
 
 public sealed class WindowsChatLauncher : IChatLauncher
 {
-    public void Open(string threadId)
+    public void Open(ChatRecord chat)
     {
-        var uri = ChatLink.Create(threadId);
+        var uri = ChatLink.Create(chat);
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            throw new IntegrationException("CodexのURLを開けません。Windows版Codexがインストールされ、codex:// の既定アプリとして登録されていることを確認してください。");
+            throw new IntegrationException(chat.Source == ChatSource.ChatGpt
+                ? "ChatGPTを開けません。Windowsの既定ブラウザーを確認してください。リンク先では対応するChatGPTアカウントへのログインが必要です。"
+                : "CodexのURLを開けません。Windows版Codexがインストールされ、codex:// の既定アプリとして登録されていることを確認してください。");
         }
     }
 }
@@ -31,6 +33,24 @@ public sealed class AppSettings
     public double[]? ColumnWidths { get; set; }
     public Dictionary<string, double>? ColumnWidthsById { get; set; }
     public HashSet<string> PinnedThreadIds { get; set; } = new(StringComparer.Ordinal);
+    // Keep legacy Codex IDs in their original field; Web pins include source and account scope.
+    public HashSet<string> PinnedChatGptKeys { get; set; } = new(StringComparer.Ordinal);
+    public string? ChatGptAccountScope { get; set; }
+    public bool IsPinned(ChatRecord chat) => chat.Source == ChatSource.Codex
+        ? PinnedThreadIds.Contains(chat.Id) : PinnedChatGptKeys.Contains(chat.Key);
+    public void SetPinned(ChatRecord chat, bool pinned)
+    {
+        var set = chat.Source == ChatSource.Codex ? PinnedThreadIds : PinnedChatGptKeys;
+        var key = chat.Source == ChatSource.Codex ? chat.Id : chat.Key;
+        if (pinned) set.Add(key); else set.Remove(key);
+    }
+    public IReadOnlyCollection<string> GetPinnedIds(ChatSource source, string? scope = null)
+    {
+        if (source == ChatSource.Codex) return PinnedThreadIds;
+        var prefix = ChatIdentity.Prefix(source, scope);
+        return PinnedChatGptKeys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(key => key[prefix.Length..]).ToArray();
+    }
     public string CodexHome => string.IsNullOrWhiteSpace(HistoryDirectory)
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : HistoryDirectory;
     private static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SaruCodex", "settings.json");
@@ -42,6 +62,8 @@ public sealed class AppSettings
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath ?? SettingsPath)) ?? new();
             settings.PinnedThreadIds = (settings.PinnedThreadIds ?? new())
                 .Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).ToHashSet(StringComparer.Ordinal);
+            settings.PinnedChatGptKeys = (settings.PinnedChatGptKeys ?? new())
+                .Where(key => !string.IsNullOrWhiteSpace(key) && key.StartsWith("chatgpt:", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
             return settings;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }

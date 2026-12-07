@@ -4,13 +4,29 @@ public enum RuntimeState { Unknown, Active, Idle, NotLoaded, WaitingForInput, Wa
 public enum ConnectionState { Live, HistoryOnly, Unavailable, Incompatible, TimedOut }
 public enum ArchiveFilter { Current, Archived, All }
 public enum ViewFilter { All, Active, NeedsAttention, Recent, Archived }
+public enum ChatSource { Codex, ChatGpt }
 
 public sealed record ChatRecord(
     string Id, string Title, string WorkingDirectory, string Summary,
     DateTimeOffset UpdatedAt, bool Archived, bool IsSubagent,
     string? ParentId = null, string? Project = null,
     RuntimeState State = RuntimeState.Unknown, DateTimeOffset? StateObservedAt = null,
-    string? Host = null, string? ProjectReferenceName = null);
+    string? Host = null, string? ProjectReferenceName = null,
+    ChatSource Source = ChatSource.Codex, string? AccountScope = null)
+{
+    public string Key => ChatIdentity.Prefix(Source, AccountScope) + Id;
+}
+
+public static class ChatIdentity
+{
+    public static string Prefix(ChatSource source, string? accountScope = null) => source switch
+    {
+        ChatSource.Codex => "codex:",
+        ChatSource.ChatGpt when !string.IsNullOrWhiteSpace(accountScope) =>
+            "chatgpt:" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(accountScope)) + ":",
+        _ => throw new IntegrationException("チャットの取得元またはアカウントを確認できません。")
+    };
+}
 
 public sealed record HistoryQuery(string Search = "", ArchiveFilter Archive = ArchiveFilter.Current,
     bool IncludeSubagents = false, int PageSize = 100, string? Cursor = null,
@@ -29,7 +45,7 @@ public interface ILiveProvider
 }
 public interface IChatLauncher
 {
-    void Open(string threadId);
+    void Open(ChatRecord chat);
 }
 
 public sealed class IntegrationException(string message) : Exception(message);
@@ -73,17 +89,17 @@ public static class ChatMerge
         var byId = new Dictionary<string, ChatRecord>(StringComparer.Ordinal);
         foreach (var chat in history)
             if (!string.IsNullOrWhiteSpace(chat.Id))
-                byId[chat.Id] = chat with { State = RuntimeState.Unknown, StateObservedAt = null, Project = null };
+                byId[chat.Key] = chat with { State = RuntimeState.Unknown, StateObservedAt = null, Project = null };
         if (IsFresh(live, now, maxAge))
             foreach (var chat in live.Chats)
             {
                 if (string.IsNullOrWhiteSpace(chat.Id)) continue;
-                if (byId.TryGetValue(chat.Id, out var old))
-                    byId[chat.Id] = old with { Title = chat.Title, Summary = chat.Summary,
+                if (byId.TryGetValue(chat.Key, out var old))
+                    byId[chat.Key] = old with { Title = chat.Title, Summary = chat.Summary,
                         Project = chat.Project, State = chat.State, StateObservedAt = live.CheckedAt, Host = chat.Host };
-                else byId[chat.Id] = chat with { StateObservedAt = live.CheckedAt };
+                else byId[chat.Key] = chat with { StateObservedAt = live.CheckedAt };
             }
-        return byId.Values.OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.Id, StringComparer.Ordinal).ToArray();
+        return byId.Values.OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.Key, StringComparer.Ordinal).ToArray();
     }
 
     public static bool Matches(ChatRecord chat, string search, ViewFilter filter, bool subagents, DateTimeOffset now)
@@ -100,6 +116,16 @@ public static class ChatMerge
 
 public static class ChatLink
 {
+    public static Uri Create(ChatRecord chat)
+    {
+        var codex = Create(chat.Id); // Share the strict technical ID validation.
+        return chat.Source switch
+        {
+            ChatSource.Codex => codex,
+            ChatSource.ChatGpt when !string.IsNullOrWhiteSpace(chat.AccountScope) => new Uri("https://chatgpt.com/c/" + Uri.EscapeDataString(chat.Id)),
+            _ => throw new IntegrationException("チャットの取得元を確認できないため、URLを作成できません。")
+        };
+    }
     public static Uri Create(string id)
     {
         if (!Guid.TryParseExact(id, "D", out _))

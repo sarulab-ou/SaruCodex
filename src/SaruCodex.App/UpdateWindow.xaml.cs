@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -43,7 +42,7 @@ public partial class UpdateWindow : Window
             if (_closed) return;
             _offer = result.Offer;
             StatusLabel.Text = _offer is not null
-                ? $"新しいバージョン {_offer.Version} が利用できます（{_offer.Bytes / 1024.0 / 1024:0.0} MB）。\n\n更新ファイルをダウンロード・検証した後、SaruCodexを終了してインストーラーを開きます。インストーラーの案内に従って更新してください。\n\n配布元: sarulab-ou/SaruCodex。コード署名はありません。"
+                ? $"新しいバージョン {_offer.Version} が利用できます（{_offer.Bytes / 1024.0 / 1024:0.0} MB）。\n\nZIPをダウンロード・検証した後、SaruCodexを正常終了し、配布ファイルを差し替えて自動的に再起動します。設定は保持されます。\n\n配布元: sarulab-ou/SaruCodex。コード署名はありません。"
                 : result.HasPublishedReleases ? "新しい更新はありません。現在のバージョンを引き続き利用できます。"
                 : "公開済みの安定版リリースはまだ取得できません。\n初回公開前、またはリポジトリが公開されていない場合は更新できません。現在のアプリはそのまま利用できます。";
         }
@@ -62,12 +61,12 @@ public partial class UpdateWindow : Window
         {
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SaruCodex", "updates", Guid.NewGuid().ToString("N"));
             var progress = new Progress<int>(percent => { if (!_closed) Progress.Value = percent; });
-            var installer = await _client.DownloadAsync(offer, directory, progress, _lifetime.Token);
-            await _client.VerifyDownloadedAsync(offer, installer, _lifetime.Token);
+            var archive = await _client.DownloadAsync(offer, directory, progress, _lifetime.Token);
+            await _client.VerifyDownloadedAsync(offer, archive, _lifetime.Token);
+            StatusLabel.Text = "ZIPの内容を検証して更新を準備しています。準備後にSaruCodexを終了・再起動します。";
+            string readyDigest = await UpdateLauncher.PrepareAsync(archive, directory, offer, _lifetime.Token);
             _lifetime.Token.ThrowIfCancellationRequested();
-            var start = new ProcessStartInfo(installer) { UseShellExecute = true, WorkingDirectory = directory };
-            start.ArgumentList.Add("/WAITPID=" + Environment.ProcessId);
-            using var process = Process.Start(start) ?? throw new IntegrationException("更新インストーラーを起動できませんでした。");
+            UpdateLauncher.Commit(directory, readyDigest);
             Close();
             _main.Quit();
         }

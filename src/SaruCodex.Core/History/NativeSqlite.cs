@@ -37,6 +37,7 @@ internal sealed class NativeSqlite : IDisposable
                     null => BindNull(statement, i + 1),
                     long number => BindInt64(statement, i + 1, number),
                     int number => BindInt64(statement, i + 1, number),
+                    double number => BindDouble(statement, i + 1, number),
                     string text => BindText(statement, i + 1, Utf8(text), -1, new IntPtr(-1)),
                     _ => throw new ArgumentException("Unsupported SQLite parameter type.")
                 };
@@ -95,6 +96,8 @@ internal sealed class NativeSqlite : IDisposable
     private static extern int BindText(IntPtr statement, int index, byte[] value, int bytes, IntPtr destructor);
     [DllImport(Library, EntryPoint = "sqlite3_bind_int64", CallingConvention = CallingConvention.Cdecl)]
     private static extern int BindInt64(IntPtr statement, int index, long value);
+    [DllImport(Library, EntryPoint = "sqlite3_bind_double", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int BindDouble(IntPtr statement, int index, double value);
     [DllImport(Library, EntryPoint = "sqlite3_bind_null", CallingConvention = CallingConvention.Cdecl)]
     private static extern int BindNull(IntPtr statement, int index);
     [DllImport(Library, EntryPoint = "sqlite3_column_count", CallingConvention = CallingConvention.Cdecl)]

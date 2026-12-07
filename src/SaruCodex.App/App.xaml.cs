@@ -29,7 +29,12 @@ public partial class App : Application
         _installGuard = new Mutex(false, @"Local\SaruCodex.InstallGuard");
         var window = new MainWindow();
         MainWindow = window;
+        // Acknowledge successful WPF window initialization to the temporary updater.
+        // Only a random named event is accepted; command-line input cannot choose a file to write.
+        window.Loaded += (_, _) => SignalUpdateStarted(e.Args);
         window.Show();
+        if (Array.Exists(e.Args, value => value == "--update-rolled-back"))
+            MessageBox.Show(window, "更新できなかったため、元のバージョンへ復元しました。ヘルプから更新を確認し直してください。", "SaruCodex の更新", MessageBoxButton.OK, MessageBoxImage.Information);
         if (Array.Exists(e.Args, value => value == "--background")) window.Hide();
         _ = Task.Run(() =>
         {
@@ -37,6 +42,19 @@ public partial class App : Application
             while (WaitHandle.WaitAny(waits) == 0)
                 Dispatcher.BeginInvoke(() => ((MainWindow)MainWindow).RestoreWindow());
         });
+    }
+
+    private static void SignalUpdateStarted(string[] args)
+    {
+        int index = Array.IndexOf(args, "--update-started-event");
+        if (index < 0 || index + 1 >= args.Length || !Guid.TryParseExact(args[index + 1], "N", out var nonce)) return;
+        try
+        {
+            using var ready = EventWaitHandle.OpenExisting(@"Local\SaruCodex.UpdateStarted." + nonce.ToString("N"));
+            ready.Set();
+        }
+        catch (WaitHandleCannotBeOpenedException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)

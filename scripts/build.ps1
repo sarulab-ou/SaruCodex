@@ -32,6 +32,14 @@ try {
     & dotnet publish 'src/SaruCodex.App/SaruCodex.App.csproj' --configuration Release --runtime win-x64 --self-contained true --output $outputDirectory --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Windows publishing failed.' }
 
+    [xml]$appProject = Get-Content -LiteralPath 'src/SaruCodex.App/SaruCodex.App.csproj' -Raw
+    $version = [string]$appProject.Project.PropertyGroup.Version
+    $helperDirectory = Join-Path $repositoryRoot 'artifacts/updater'
+    & dotnet publish 'src/SaruCodex.Updater/SaruCodex.Updater.csproj' --configuration Release --runtime win-x64 --self-contained true --output $helperDirectory --nologo "-p:Version=$version"
+    if ($LASTEXITCODE -ne 0) { throw 'Updater publishing failed.' }
+    [void][IO.Directory]::CreateDirectory((Join-Path $outputDirectory 'updater'))
+    Copy-Item -LiteralPath (Join-Path $helperDirectory 'SaruCodex.Updater.exe') -Destination (Join-Path $outputDirectory 'updater/SaruCodex.Updater.exe') -Force
+
     $executablePath = Join-Path $outputDirectory 'SaruCodex.exe'
     if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
         throw 'The publish command did not produce SaruCodex.exe.'
@@ -40,6 +48,8 @@ try {
     Write-Host 'Keep every file in the publish directory together when copying the application.'
     if ($Installer) {
         & (Join-Path $PSScriptRoot 'package-installer.ps1') -NsisCompiler $NsisCompiler -PublishDirectory $outputDirectory
+    } else {
+        & (Join-Path $PSScriptRoot 'package-zip.ps1') -PublishDirectory $outputDirectory
     }
 }
 finally {

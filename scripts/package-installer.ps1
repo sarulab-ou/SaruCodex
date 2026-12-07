@@ -21,6 +21,7 @@ $version = [string]$project.Project.PropertyGroup.Version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'The package version must use X.Y.Z.' }
 $binaryVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
 if ($binaryVersion -ne $version) { throw 'The published application version differs from the project. Rebuild first.' }
+& (Join-Path $PSScriptRoot 'package-zip.ps1') -PublishDirectory $PublishDirectory
 
 if (-not $NsisCompiler) {
     $compilerCandidates = @()
@@ -75,7 +76,9 @@ $arguments += Join-Path $repositoryRoot 'installer/SaruCodex.nsi'
 if ($LASTEXITCODE -ne 0) { throw 'NSIS installer compilation failed.' }
 if (-not (Test-Path -LiteralPath $output -PathType Leaf)) { throw 'NSIS did not create the expected installer.' }
 $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $installerDirectory 'SHA256SUMS.txt'), ($hash + '  ' + [IO.Path]::GetFileName($output) + "`n"), $utf8)
+$zipName = "SaruCodex_${version}_win-x64.zip"
+$zipHash = (Get-FileHash -LiteralPath (Join-Path $installerDirectory $zipName) -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText((Join-Path $installerDirectory 'SHA256SUMS.txt'), ($hash + '  ' + [IO.Path]::GetFileName($output) + "`n" + $zipHash + '  ' + $zipName + "`n"), $utf8)
 Write-Host "Installer: $output"
 Write-Host "SHA-256: $hash"
-Write-Host 'No release has been uploaded. Publish the installer and SHA256SUMS.txt together only when authorized.'
+Write-Host 'No release has been uploaded. Publish the installer, ZIP and SHA256SUMS.txt together only when authorized.'

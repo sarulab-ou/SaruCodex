@@ -9,12 +9,14 @@ namespace SaruCodex.Tests;
 
 internal static class UpdateTests
 {
-    private static readonly byte[] Package = Encoding.UTF8.GetBytes("MZ synthetic installer fixture - never executed");
+    private static readonly byte[] Package = Encoding.UTF8.GetBytes("PK\u0003\u0004 synthetic ZIP download fixture - never executed");
     private static readonly string Digest = Convert.ToHexString(SHA256.HashData(Package)).ToLowerInvariant();
     private static readonly Version Current = new(0, 1, 0);
 
     public static void Register(Action<string, Func<Task>> add)
     {
+        UpdatePackageTests.Register(add);
+        UpdateInstallationTests.Register(add);
         add("update checks distinguish unpublished from up-to-date", async () =>
         {
             using var empty = Client(_ => Json("[]"));
@@ -63,9 +65,10 @@ internal static class UpdateTests
         add("update checks enforce exact repository tag filenames digests and size bounds", async () =>
         {
             foreach (var mutation in new Action<JsonObject>[] {
-                r => Asset(r, 0)["browser_download_url"] = "https://github.com/other/project/releases/download/v0.1.1/SaruCodex_0.1.1_x64-setup.exe",
-                r => Asset(r, 0)["browser_download_url"] = "http://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.1/SaruCodex_0.1.1_x64-setup.exe",
-                r => Asset(r, 0)["browser_download_url"] = "https://user:password@github.com/sarulab-ou/SaruCodex/releases/download/v0.1.1/SaruCodex_0.1.1_x64-setup.exe",
+                r => Asset(r, 0)["browser_download_url"] = "https://github.com/other/project/releases/download/v0.1.1/SaruCodex_0.1.1_win-x64.zip",
+                r => Asset(r, 0)["browser_download_url"] = "http://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.1/SaruCodex_0.1.1_win-x64.zip",
+                r => Asset(r, 0)["browser_download_url"] = "https://user:password@github.com/sarulab-ou/SaruCodex/releases/download/v0.1.1/SaruCodex_0.1.1_win-x64.zip",
+                r => Asset(r, 0)["name"] = "SaruCodex_0.1.1_x64-setup.exe",
                 r => Asset(r, 0)["name"] = "other.exe",
                 r => Asset(r, 0)["size"] = GithubUpdateClient.MaxPackageBytes + 1,
                 r => Asset(r, 0)["size"] = 0,
@@ -82,7 +85,7 @@ internal static class UpdateTests
                 await Program.Throws<IntegrationException>(() => client.CheckAsync(Current, CancellationToken.None));
             }
         });
-        add("update downloads validate both hashes exact length and executable prefix", async () =>
+        add("update downloads validate both hashes exact length and ZIP prefix", async () =>
         {
             using var fixture = new Temp(); var offer = Offer(); var percents = new List<int>();
             using var client = Client(req => req.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS.txt", StringComparison.Ordinal)
@@ -93,10 +96,10 @@ internal static class UpdateTests
             Program.Check(Package.SequenceEqual(downloaded));
             Program.Equal(100, percents[^1]); Program.Check(!Directory.GetFiles(fixture.Root, "*.partial").Any());
             await client.VerifyDownloadedAsync(offer, path, CancellationToken.None);
-            await File.WriteAllBytesAsync(path, Encoding.UTF8.GetBytes("MZ changed"));
+            await File.WriteAllBytesAsync(path, Encoding.UTF8.GetBytes("PK\u0003\u0004 changed"));
             await Program.Throws<IntegrationException>(() => client.VerifyDownloadedAsync(offer, path, CancellationToken.None));
         });
-        add("update download refuses checksum missing duplicate mismatch before fetching installer", async () =>
+        add("update download refuses checksum missing duplicate mismatch before fetching ZIP", async () =>
         {
             foreach (var checksums in new[] { "", "0" + Checksums(Offer())[1..], Checksums(Offer()) + Checksums(Offer()), Digest + "  wrong.exe" })
             {
@@ -106,9 +109,9 @@ internal static class UpdateTests
                 Program.Equal(1, requests); Program.Equal(0, Directory.GetFiles(fixture.Root).Length);
             }
         });
-        add("update download removes partial on truncated oversized corrupt or non-PE bytes", async () =>
+        add("update download removes partial on truncated oversized corrupt or non-ZIP bytes", async () =>
         {
-            foreach (var bytes in new[] { Package[..^1], Package.Concat(new byte[] { 1 }).ToArray(), Package.Select(b => (byte)(b ^ 1)).ToArray(), Encoding.UTF8.GetBytes("not executable") })
+            foreach (var bytes in new[] { Package[..^1], Package.Concat(new byte[] { 1 }).ToArray(), Package.Select(b => (byte)(b ^ 1)).ToArray(), Encoding.UTF8.GetBytes("not ZIP") })
             {
                 using var fixture = new Temp(); var offer = Offer();
                 if (bytes.AsSpan().StartsWith("not"u8)) offer = offer with { Bytes = bytes.Length, Digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() };
@@ -117,7 +120,7 @@ internal static class UpdateTests
                 Program.Equal(0, Directory.GetFiles(fixture.Root).Length);
             }
         });
-        add("update download never overwrites an existing installer", async () =>
+        add("update download never overwrites an existing ZIP", async () =>
         {
             using var fixture = new Temp(); var offer = Offer(); var path = Path.Combine(fixture.Root, offer.FileName);
             await File.WriteAllTextAsync(path, "preserve me");
@@ -144,7 +147,7 @@ internal static class UpdateTests
             }
             using var goodFixture = new Temp();
             using var good = Client(req => req.RequestUri!.Host == "github.com"
-                ? Redirect("https://release-assets.githubusercontent.com" + (req.RequestUri.AbsolutePath.EndsWith("SHA256SUMS.txt", StringComparison.Ordinal) ? "/checksum?signature=fixture" : "/installer?signature=fixture"))
+                ? Redirect("https://release-assets.githubusercontent.com" + (req.RequestUri.AbsolutePath.EndsWith("SHA256SUMS.txt", StringComparison.Ordinal) ? "/checksum?signature=fixture" : "/package?signature=fixture"))
                 : req.RequestUri.AbsolutePath == "/checksum" ? Json(Checksums(Offer())) : Binary(Package));
             Program.Check(File.Exists(await good.DownloadAsync(Offer(), goodFixture.Root, null, CancellationToken.None)));
         });
@@ -179,8 +182,8 @@ internal static class UpdateTests
     }
 
     private static UpdateOffer Offer(string version = "0.1.1") => new(new Version(version), Package.Length, Digest,
-        new Uri($"https://github.com/sarulab-ou/SaruCodex/releases/download/v{version}/SaruCodex_{version}_x64-setup.exe"),
-        new Uri($"https://github.com/sarulab-ou/SaruCodex/releases/download/v{version}/SHA256SUMS.txt"), $"SaruCodex_{version}_x64-setup.exe");
+        new Uri($"https://github.com/sarulab-ou/SaruCodex/releases/download/v{version}/SaruCodex_{version}_win-x64.zip"),
+        new Uri($"https://github.com/sarulab-ou/SaruCodex/releases/download/v{version}/SHA256SUMS.txt"), $"SaruCodex_{version}_win-x64.zip");
     private static string Checksums(UpdateOffer offer) => offer.Digest + "  " + offer.FileName + "\n";
     private static JsonObject Release(string version)
     {

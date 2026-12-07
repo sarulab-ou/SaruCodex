@@ -30,6 +30,7 @@
       </StackPanel>
     </Border>
     <Grid Grid.Row="1" Margin="0,0,0,14">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="210"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <TextBox x:Name="SearchBox" AutomationProperties.Name="チャットを検索" ToolTip="タイトル・保存された説明・作業フォルダを検索 (Ctrl+F)" TextChanged="Query_Changed"/>
       <TextBlock IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#778398" Text="タイトル・説明・作業フォルダを検索">
@@ -37,6 +38,13 @@
       </TextBlock>
       <ComboBox x:Name="FilterBox" Grid.Column="1" Margin="12,0,0,0" VerticalContentAlignment="Center" ItemsSource="{x:Static local:HistoryFilters.Choices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="Filter_Changed" SelectedIndex="0" AutomationProperties.Name="絞り込み"/>
       <CheckBox x:Name="SubagentsBox" Grid.Column="2" Content="補助エージェントも表示" Checked="Options_Changed" Unchecked="Options_Changed"/>
+      <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
+        <ComboBox x:Name="SourceBox" Width="180" ItemsSource="{x:Static local:HistoryFilters.Sources}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedIndex="0" SelectionChanged="Source_Changed" VerticalContentAlignment="Center" AutomationProperties.Name="取得元"/>
+        <StackPanel x:Name="AccountPanel" Orientation="Horizontal" Visibility="Collapsed" Margin="12,0,0,0">
+          <TextBlock Text="ChatGPTキャッシュ:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <ComboBox x:Name="AccountBox" Width="250" DisplayMemberPath="Label" SelectionChanged="Account_Changed" VerticalContentAlignment="Center" AutomationProperties.Name="ChatGPTキャッシュのアカウント" ToolTip="複数の保存キャッシュを混在させず、選択した範囲だけを表示します。ブラウザーのログイン先は変更しません。"/>
+        </StackPanel>
+      </WrapPanel>
     </Grid>
     <Border Grid.Row="2" Background="White" BorderBrush="#DCE2EC" BorderThickness="1" CornerRadius="6">
       <Grid>
@@ -64,6 +72,7 @@
               <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding ProjectReferenceTooltip}"/></Style></DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" SortMemberPath="Title" Width="2*" MinWidth="200" ElementStyle="{StaticResource CellText}"/>
+            <DataGridTextColumn Header="取得元" Binding="{Binding SourceLabel}" SortMemberPath="SourceLabel" Width="120" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn Header="作業フォルダ" Binding="{Binding Location}" SortMemberPath="Location" Width="1.4*" MinWidth="150" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn Header="更新日時" Binding="{Binding Updated}" Width="145" SortMemberPath="Record.UpdatedAt" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn x:Name="StatusColumn" Header="実行状態" Binding="{Binding Status}" SortMemberPath="Status" Width="155" Visibility="Collapsed" ElementStyle="{StaticResource CellText}"/>
@@ -75,7 +84,7 @@
     <Grid Grid.Row="3" Margin="0,12,0,12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <TextBlock x:Name="CountLabel" VerticalAlignment="Center" Foreground="#607087"/>
-      <Button x:Name="MoreButton" Grid.Column="1" Content="次の100件を取得" Click="More_Click" IsEnabled="False"/>
+      <Button x:Name="MoreButton" Grid.Column="1" Content="次のページを取得" ToolTip="取得元ごとに最大100件ずつ追加します。" Click="More_Click" IsEnabled="False"/>
       <Button x:Name="OpenButton" Grid.Column="2" Content="Codexで開く (Enter)" Background="#174F84" Foreground="White" Click="Open_Click" IsEnabled="False"/>
     </Grid>
     <StackPanel Grid.Row="4">

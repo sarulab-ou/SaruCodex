@@ -11,6 +11,49 @@ namespace SaruCodex.Tests;
 /// <summary>Explicitly requested, read-only local diagnostic. No titles, summaries, IDs, or environment values are printed.</summary>
 internal static class Probe
 {
+    public static async Task<int> CheckChatGptAsync(string codexHome)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var accounts = await ChatGptCatalogProvider.ReadAccountsAsync(codexHome, deadline.Token);
+            if (accounts.Count != 1)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { accountCaches = accounts.Count, needsExplicitSelection = true }));
+                return 1;
+            }
+            var provider = new ChatGptCatalogProvider(codexHome, accounts[0].HostId);
+            var records = new List<ChatRecord>(); var cursors = new HashSet<string>(StringComparer.Ordinal);
+            string? cursor = null; int pages = 0;
+            do
+            {
+                var page = await provider.ReadPageAsync(new HistoryQuery(PageSize: 37, Cursor: cursor), deadline.Token);
+                records.AddRange(page.Chats); cursor = page.NextCursor; pages++;
+                if (pages > 100 || (cursor is not null && !cursors.Add(cursor))) throw new IntegrationException("診断のページ上限を超えました。");
+            } while (cursor is not null);
+            var selected = records.Take(1).Concat(records.TakeLast(1)).Select(chat => chat.Id).ToHashSet(StringComparer.Ordinal);
+            var pins = await PinnedHistoryReader.ReadAsync(provider, new(), () => selected, deadline.Token);
+            var valid = records.Count > 0 && records.Select(chat => chat.Key).Distinct().Count() == records.Count
+                && selected.SetEquals(pins.Select(chat => chat.Id))
+                && records.All(chat => chat.Source == ChatSource.ChatGpt && chat.AccountScope == accounts[0].HostId
+                    && ChatLink.Create(chat).Host == "chatgpt.com" && chat.State == RuntimeState.Unknown);
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                mode = "standalone ChatGPT local cache read; no network or IPC",
+                codexEnvironmentPresent = Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(key => key.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)),
+                accounts = accounts.Count, rows = records.Count, pages, nonemptyTitles = records.Count(chat => !string.IsNullOrWhiteSpace(chat.Title)),
+                uniqueSourceAccountKeys = records.Select(chat => chat.Key).Distinct().Count(), exactPinMatch = selected.SetEquals(pins.Select(chat => chat.Id)),
+                allRuntimeUnknown = records.All(chat => chat.State == RuntimeState.Unknown), valid, elapsedMilliseconds = watch.ElapsedMilliseconds
+            }));
+            return valid ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is IntegrationException or OperationCanceledException)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { errorType = ex.GetType().Name, reason = "ChatGPTキャッシュの独立取得を確認できませんでした。" }));
+            return 1;
+        }
+    }
     public static async Task<int> CheckPinnedHistoryAsync(string codexHome)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));

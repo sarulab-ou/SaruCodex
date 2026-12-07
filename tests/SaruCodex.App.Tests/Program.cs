@@ -35,6 +35,45 @@ internal static class Program
 
     private static void RegisterTests()
     {
+        Test("selection and sorting retain the source and account when raw chat IDs collide", () =>
+        {
+            var fixture = new GridFixture(); var codex = Row("same-id", "Codex");
+            var web = Row("same-id", "Web") with { Record = codex.Record with { Title = "Web", Source = ChatSource.ChatGpt, AccountScope = "a" } };
+            var other = web with { Record = web.Record with { AccountScope = "b" } };
+            fixture.Controller.SetRows([codex, web, other]); fixture.Grid.SelectedItem = web;
+            fixture.Grid.ClickHeader(fixture.Title);
+            var refreshed = web with { Record = web.Record with { Title = "Changed" } };
+            fixture.Controller.SetRows([other, refreshed, codex]);
+            Check(ReferenceEquals(refreshed, fixture.Grid.SelectedItem));
+            fixture.Controller.SetRows([other, codex]); Check(fixture.Grid.SelectedItem is null);
+        });
+        Test("Codex legacy pins and ChatGPT account pins round-trip independently", () =>
+        {
+            using var fixture = new SettingsFixture();
+            var codex = Row("same-id", "Codex").Record;
+            var web = codex with { Source = ChatSource.ChatGpt, AccountScope = "a" };
+            var other = web with { AccountScope = "b" };
+            File.WriteAllText(fixture.Path, """{"PinnedThreadIds":["same-id"]}""");
+            var settings = AppSettings.Load(fixture.Path);
+            Check(settings.IsPinned(codex)); Check(!settings.IsPinned(web)); Check(!settings.IsPinned(other));
+            settings.SetPinned(web, true); settings.ChatGptAccountScope = "a"; Check(settings.Save(fixture.Path));
+            var restored = AppSettings.Load(fixture.Path);
+            Check(restored.IsPinned(codex)); Check(restored.IsPinned(web)); Check(!restored.IsPinned(other));
+            Sequence(["same-id"], restored.GetPinnedIds(ChatSource.ChatGpt, "a").ToArray());
+            Equal(0, restored.GetPinnedIds(ChatSource.ChatGpt, "b").Count);
+            restored.SetPinned(codex, false); Check(restored.IsPinned(web));
+            restored.SetPinned(other, true); restored.SetPinned(web, false);
+            Check(restored.IsPinned(other)); Check(!restored.IsPinned(web)); Check(restored.Save(fixture.Path));
+            Check(AppSettings.Load(fixture.Path).IsPinned(other));
+        });
+        Test("source labels distinguish stale cache while unknown Web fields are not guessed", () =>
+        {
+            var web = new ChatRow(Row("id", "Web").Record with { Source = ChatSource.ChatGpt, AccountScope = "a", Project = "project-id" }, false);
+            Equal("ChatGPT", web.SourceLabel); Equal("未取得", web.ProjectReference); Equal("—", web.Location);
+            Equal("ChatGPT（前回）", (web with { Stale = true }).SourceLabel);
+            Equal("Codex", Row("id", "Codex").SourceLabel);
+            Check(web.ProjectReferenceTooltip.Contains("取得していません"));
+        });
         Test("history filter ComboBox maps display positions through SelectedValue rather than enum ordinals", () =>
         {
             var combo = HistoryFilterCombo();
