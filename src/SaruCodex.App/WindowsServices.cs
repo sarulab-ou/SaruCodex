@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using SaruCodex.Core;
+
+namespace SaruCodex.App;
+
+public sealed class WindowsChatLauncher : IChatLauncher
+{
+    public void Open(string threadId)
+    {
+        var uri = ChatLink.Create(threadId);
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            throw new IntegrationException("CodexのURLを開けません。Windows版Codexがインストールされ、codex:// の既定アプリとして登録されていることを確認してください。");
+        }
+    }
+}
+
+public sealed class AppSettings
+{
+    public string? HistoryDirectory { get; set; }
+    public bool AutoRefresh { get; set; } = true;
+    public bool GlobalShortcut { get; set; }
+    public double Width { get; set; } = 1400;
+    public double Height { get; set; } = 850;
+    public double[]? ColumnWidths { get; set; }
+    public Dictionary<string, double>? ColumnWidthsById { get; set; }
+    public string CodexHome => string.IsNullOrWhiteSpace(HistoryDirectory)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : HistoryDirectory;
+    private static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SaruCodex", "settings.json");
+
+    public static AppSettings Load()
+    {
+        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+    }
+    public bool Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            var options = new JsonSerializerOptions { WriteIndented = true, IgnoreReadOnlyProperties = true };
+            File.WriteAllText(SettingsPath + ".tmp", JsonSerializer.Serialize(this, options));
+            File.Move(SettingsPath + ".tmp", SettingsPath, true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+}
+
+public static class LoginStartup
+{
+    private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public static bool IsEnabled()
+    {
+        using var registry = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key);
+        return registry?.GetValue("SaruCodex") is string;
+    }
+    public static void SetEnabled(bool enabled)
+    {
+        var executable = Environment.ProcessPath;
+        if (enabled && (string.IsNullOrEmpty(executable) || !string.Equals(Path.GetFileName(executable), "SaruCodex.exe", StringComparison.OrdinalIgnoreCase)))
+            throw new IntegrationException("自動起動はSaruCodex.exeから起動したときに設定できます。");
+        using var registry = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key);
+        if (enabled) registry.SetValue("SaruCodex", $"\"{executable}\" --background");
+        else registry.DeleteValue("SaruCodex", false);
+    }
+}

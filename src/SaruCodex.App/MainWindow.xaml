@@ -1,0 +1,68 @@
+<Window x:Class="SaruCodex.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:SaruCodex.App"
+        Title="SaruCodex — チャット一覧" Icon="Assets/SaruCodex.ico" Width="1400" Height="850" MinWidth="900" MinHeight="560" PreviewKeyDown="Window_KeyDown">
+  <Grid Margin="24,20">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Margin="0,0,0,18">
+      <StackPanel><TextBlock Text="SaruCodex" FontSize="28" FontWeight="SemiBold"/><TextBlock Text="Codex のチャットを探して、元の作業へ" Foreground="#607087" Margin="1,3,0,0"/></StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Button Content="ヘルプ ▾" Click="Help_Click">
+          <Button.ContextMenu><ContextMenu><MenuItem Header="使い方" Click="Usage_Click"/><MenuItem Header="更新を確認…" Click="Update_Click"/><Separator/><MenuItem Header="バージョン情報" Click="About_Click"/></ContextMenu></Button.ContextMenu>
+        </Button>
+        <Button x:Name="RefreshButton" Content="更新 (F5)" Click="Refresh_Click"/>
+        <Button Content="トレイへ" Click="Tray_Click"/>
+        <Button Content="終了" Click="Exit_Click"/>
+      </StackPanel>
+    </Grid>
+    <StackPanel Grid.Row="1" Margin="0,0,0,14">
+      <TextBlock x:Name="FetchedLabel" Text="保存履歴を読み込んでいます…" TextWrapping="Wrap" FontSize="12" Foreground="#607087"/>
+      <Border x:Name="HistoryErrorBanner" Visibility="Collapsed" Background="#FFF3D6" BorderBrush="#E8D5A0" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,10,0,0">
+        <StackPanel>
+          <TextBlock x:Name="HistoryErrorTitle" FontWeight="SemiBold"/>
+          <TextBlock x:Name="HistoryErrorDetail" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#675536"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+    <Grid Grid.Row="2" Margin="0,0,0,14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="210"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBox x:Name="SearchBox" AutomationProperties.Name="チャットを検索" ToolTip="タイトル・保存された説明・作業フォルダを検索 (Ctrl+F)" TextChanged="Query_Changed"/>
+      <TextBlock IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#778398" Text="タイトル・説明・作業フォルダを検索">
+        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+      </TextBlock>
+      <ComboBox x:Name="FilterBox" Grid.Column="1" Margin="12,0,0,0" VerticalContentAlignment="Center" ItemsSource="{x:Static local:HistoryFilters.Choices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="Filter_Changed" SelectedIndex="0" AutomationProperties.Name="絞り込み"/>
+      <CheckBox x:Name="SubagentsBox" Grid.Column="2" Content="補助エージェントも表示" Checked="Options_Changed" Unchecked="Options_Changed"/>
+    </Grid>
+    <Border Grid.Row="3" Background="White" BorderBrush="#DCE2EC" BorderThickness="1" CornerRadius="6">
+      <Grid>
+        <DataGrid x:Name="ChatGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF0F5" RowHeight="52" ColumnHeaderHeight="40" BorderThickness="0" Background="White" AlternatingRowBackground="#FAFBFD" EnableRowVirtualization="True" EnableColumnVirtualization="True" SelectionChanged="Chat_Selected" MouseDoubleClick="Chat_DoubleClick" AutomationProperties.Name="チャット一覧">
+          <DataGrid.Resources><Style TargetType="DataGridColumnHeader"><Setter Property="Padding" Value="12,8"/><Setter Property="Background" Value="#EDF1F7"/><Setter Property="FontWeight" Value="SemiBold"/></Style><Style x:Key="CellText" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="10,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/></Style></DataGrid.Resources>
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="プロジェクト" Binding="{Binding ProjectReference}" SortMemberPath="ProjectReference" Width="190" MinWidth="100">
+              <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="保存DBのルートフォルダと作業フォルダが一意に完全一致したプロジェクト名です。現在の所属を保証する情報ではありません。"/></Style></DataGridTextColumn.HeaderStyle>
+              <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding ProjectReferenceTooltip}"/></Style></DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" SortMemberPath="Title" Width="2*" MinWidth="200" ElementStyle="{StaticResource CellText}"/>
+            <DataGridTextColumn Header="作業フォルダ" Binding="{Binding Location}" SortMemberPath="Location" Width="1.4*" MinWidth="150" ElementStyle="{StaticResource CellText}"/>
+            <DataGridTextColumn Header="更新日時" Binding="{Binding Updated}" Width="145" SortMemberPath="Record.UpdatedAt" ElementStyle="{StaticResource CellText}"/>
+            <DataGridTextColumn x:Name="StatusColumn" Header="実行状態" Binding="{Binding Status}" SortMemberPath="Status" Width="155" Visibility="Collapsed" ElementStyle="{StaticResource CellText}"/>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock x:Name="EmptyLabel" Text="読み込み中…" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#65748B" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="650"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="4" Margin="0,12,0,12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="CountLabel" VerticalAlignment="Center" Foreground="#607087"/>
+      <Button x:Name="MoreButton" Grid.Column="1" Content="次の100件を取得" Click="More_Click" IsEnabled="False"/>
+      <Button x:Name="OpenButton" Grid.Column="2" Content="Codexで開く (Enter)" Background="#174F84" Foreground="White" Click="Open_Click" IsEnabled="False"/>
+    </Grid>
+    <StackPanel Grid.Row="5">
+      <Expander Header="選択したチャットの詳細" IsExpanded="False" Margin="0,0,0,10">
+        <TextBox x:Name="DetailsBox" Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="150" VerticalScrollBarVisibility="Auto" Background="White"/>
+      </Expander>
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="履歴フォルダ…" Click="Folder_Click" Padding="10,4"/>
+        <WrapPanel><CheckBox x:Name="AutoBox" Content="60秒ごとに更新" Checked="Preferences_Changed" Unchecked="Preferences_Changed"/><CheckBox x:Name="HotkeyBox" Content="Ctrl + Alt + S で表示" Checked="Preferences_Changed" Unchecked="Preferences_Changed"/><CheckBox x:Name="StartupBox" Content="Windowsサインイン時に常駐" Checked="Startup_Changed" Unchecked="Startup_Changed"/><TextBlock Text="× / Esc でトレイへ /「終了」で終了" VerticalAlignment="Center" FontSize="12" Foreground="#607087" Margin="12,0,0,0"/></WrapPanel>
+      </DockPanel>
+    </StackPanel>
+  </Grid>
+</Window>

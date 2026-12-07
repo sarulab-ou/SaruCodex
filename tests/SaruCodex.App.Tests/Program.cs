@@ -1,0 +1,314 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using SaruCodex.App;
+using SaruCodex.Core;
+
+namespace SaruCodex.App.Tests;
+
+/// <summary>
+/// Real WPF DataGrid behavior on an STA thread. No Application/MainWindow is created,
+/// no visible window is opened, and no user settings, Codex data, or network is accessed.
+/// </summary>
+internal static class Program
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-12-07T12:00:00+09:00");
+    private static readonly TimeSpan MaxAge = TimeSpan.FromSeconds(90);
+    private static readonly List<(string Name, Action Run)> Tests = [];
+
+    [STAThread]
+    public static int Main()
+    {
+        RegisterTests();
+        int failures = 0;
+        foreach (var (name, run) in Tests)
+        {
+            try { run(); Console.WriteLine($"PASS {name}"); }
+            catch (Exception ex) { failures++; Console.WriteLine($"FAIL {name}: {ex.GetType().Name}: {ex.Message}"); }
+        }
+        Console.WriteLine($"{Tests.Count - failures}/{Tests.Count} WPF tests passed");
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static void RegisterTests()
+    {
+        Test("history filter ComboBox maps display positions through SelectedValue rather than enum ordinals", () =>
+        {
+            var combo = HistoryFilterCombo();
+            Equal(3, combo.Items.Count);
+            var expected = new[] { ViewFilter.All, ViewFilter.Recent, ViewFilter.Archived };
+            for (int index = 0; index < expected.Length; index++)
+            {
+                combo.SelectedIndex = index;
+                Equal(expected[index], (ViewFilter)combo.SelectedValue);
+                var choice = (HistoryFilterChoice)combo.SelectedItem;
+                Equal(expected[index], choice.Value); Check(!string.IsNullOrWhiteSpace(choice.Label));
+            }
+        });
+        Test("history ComboBox selections filter recent old and archived records by their explicit values", () =>
+        {
+            var combo = HistoryFilterCombo();
+            var records = new[]
+            {
+                Row("old-current", "Old").Record with { UpdatedAt = Now.AddDays(-8) },
+                Row("recent-current", "Recent").Record,
+                Row("old-archived", "Old archived").Record with { UpdatedAt = Now.AddDays(-8), Archived = true },
+                Row("recent-archived", "Recent archived").Record with { Archived = true }
+            };
+            var expected = new[]
+            {
+                new[] { "old-current", "recent-current" },
+                new[] { "recent-current" },
+                new[] { "old-archived", "recent-archived" }
+            };
+            for (int index = 0; index < expected.Length; index++)
+            {
+                combo.SelectedIndex = index;
+                var filter = (ViewFilter)combo.SelectedValue;
+                Sequence(expected[index], records.Where(record => ChatMerge.Matches(record, "", filter, false, Now)).Select(record => record.Id).ToArray());
+            }
+        });
+        Test("default sort uses UpdatedAt descending with exactly one header arrow", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.SetRows([Row("old", "Z", minute: -30), Row("new", "A", minute: 5), Row("middle", "M", minute: -1)]);
+            Sequence(["new", "middle", "old"], fixture.Ids);
+            fixture.AssertArrow(ChatGridController.UpdatedMember, ListSortDirection.Descending);
+        });
+        Test("header Sorting event switches title direction and clears previous arrow", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.SetRows([Row("z", "Zulu"), Row("a", "Alpha"), Row("m", "Mike")]);
+            Check(fixture.Grid.ClickHeader(fixture.Title), "controller must handle native Sorting event");
+            Sequence(["a", "m", "z"], fixture.Ids); fixture.AssertArrow("Title", ListSortDirection.Ascending);
+            Check(fixture.Grid.ClickHeader(fixture.Title));
+            Sequence(["z", "m", "a"], fixture.Ids); fixture.AssertArrow("Title", ListSortDirection.Descending);
+        });
+        Test("title sort and selected technical ID survive replacement rows", () =>
+        {
+            var fixture = new GridFixture(); var selected = Row("selected", "Mike");
+            fixture.Controller.SetRows([Row("z", "Zulu"), selected, Row("a", "Alpha")]);
+            fixture.Grid.ClickHeader(fixture.Title); fixture.Grid.SelectedItem = selected;
+            var replacement = Row("selected", "Bravo", minute: 20);
+            fixture.Controller.SetRows([replacement, Row("z", "Zulu", minute: 30), Row("a", "Alpha", minute: -10)]);
+            Sequence(["a", "selected", "z"], fixture.Ids);
+            Check(ReferenceEquals(replacement, fixture.Grid.SelectedItem), "selection must use replacement instance with same ID");
+            fixture.AssertArrow("Title", ListSortDirection.Ascending);
+        });
+        Test("title sort and selection survive an appended history page", () =>
+        {
+            var fixture = new GridFixture(); var selected = Row("selected", "Mike"); var alpha = Row("a", "Alpha");
+            fixture.Controller.SetRows([selected, alpha]); fixture.Grid.ClickHeader(fixture.Title); fixture.Grid.ClickHeader(fixture.Title);
+            fixture.Grid.SelectedItem = selected;
+            fixture.Controller.SetRows([selected, alpha, Row("z", "Zulu", minute: -500), Row("b", "Bravo", minute: 100)]);
+            Sequence(["z", "selected", "b", "a"], fixture.Ids);
+            Equal("selected", ((ChatRow)fixture.Grid.SelectedItem).Record.Id); fixture.AssertArrow("Title", ListSortDirection.Descending);
+        });
+        Test("project reference header sort survives refresh and additional rows", () =>
+        {
+            var fixture = new GridFixture(); var selected = Row("selected", "A title", project: "Beta");
+            fixture.Controller.SetRows([selected, Row("a", "Z title", project: "Alpha")]);
+            fixture.Grid.ClickHeader(fixture.Project); fixture.Grid.SelectedItem = selected;
+            var replacement = Row("selected", "Changed title", project: "Gamma", minute: 100);
+            fixture.Controller.SetRows([replacement, Row("a", "Z title", project: "Alpha"), Row("b", "B title", project: "Beta", minute: -100)]);
+            Sequence(["a", "b", "selected"], fixture.Ids); Check(ReferenceEquals(replacement, fixture.Grid.SelectedItem));
+            fixture.AssertArrow("ProjectReference", ListSortDirection.Ascending);
+            fixture.Grid.ClickHeader(fixture.Project);
+            Sequence(["selected", "b", "a"], fixture.Ids); fixture.AssertArrow("ProjectReference", ListSortDirection.Descending);
+        });
+        Test("equal primary values use stable ID order after paging and refresh", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.SetRows([Row("b", "same"), Row("a", "same")]);
+            fixture.Grid.ClickHeader(fixture.Title); Sequence(["a", "b"], fixture.Ids);
+            fixture.Controller.SetRows([Row("c", "same"), Row("b", "same"), Row("a", "same")]);
+            Sequence(["a", "b", "c"], fixture.Ids);
+        });
+        Test("status column is shown only on request and hidden sort falls back to updated descending", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.SetRows([Row("old", "A", minute: -20, state: RuntimeState.Active), Row("new", "B", minute: 1, state: RuntimeState.Idle)]);
+            Equal(Visibility.Collapsed, fixture.Status.Visibility);
+            fixture.Controller.SetRuntimeAvailability(true); Equal(Visibility.Visible, fixture.Status.Visibility);
+            fixture.Grid.ClickHeader(fixture.Status); fixture.AssertArrow("Status", ListSortDirection.Ascending);
+            fixture.Controller.SetRuntimeAvailability(false);
+            Equal(Visibility.Collapsed, fixture.Status.Visibility); Sequence(["new", "old"], fixture.Ids);
+            fixture.AssertArrow(ChatGridController.UpdatedMember, ListSortDirection.Descending);
+            fixture.Controller.SetRuntimeAvailability(true); fixture.AssertArrow(ChatGridController.UpdatedMember, ListSortDirection.Descending);
+        });
+        Test("hiding runtime retains a manually selected project or title sort", () =>
+        {
+            foreach (var member in new[] { "Title", "ProjectReference" })
+            {
+                var fixture = new GridFixture();
+                fixture.Controller.SetRows([Row("z", "Zulu", project: "Zulu"), Row("a", "Alpha", project: "Alpha")]);
+                fixture.Controller.SetRuntimeAvailability(true); fixture.Grid.ClickHeader(fixture.Columns[member]);
+                fixture.Controller.SetRuntimeAvailability(false);
+                Sequence(["a", "z"], fixture.Ids); fixture.AssertArrow(member, ListSortDirection.Ascending);
+                fixture.Controller.SetRuntimeAvailability(true); fixture.AssertArrow(member, ListSortDirection.Ascending);
+            }
+        });
+        Test("hidden or unknown sort members cannot replace a valid chosen sort", () =>
+        {
+            var fixture = new GridFixture(); fixture.Controller.SetRows([Row("a", "Alpha"), Row("z", "Zulu")]);
+            fixture.Grid.ClickHeader(fixture.Title);
+            fixture.Controller.SortBy("Status", ListSortDirection.Descending);
+            fixture.Controller.SortBy("RemovedPreview", ListSortDirection.Ascending);
+            Sequence(["a", "z"], fixture.Ids); fixture.AssertArrow("Title", ListSortDirection.Ascending);
+        });
+        Test("removing the selected ID clears selection without changing the chosen sort", () =>
+        {
+            var fixture = new GridFixture(); var selected = Row("gone", "Gone");
+            fixture.Controller.SetRows([selected, Row("keep", "Keep")]); fixture.Grid.SelectedItem = selected;
+            fixture.Grid.ClickHeader(fixture.Title); fixture.Controller.SetRows([Row("keep", "Keep", minute: 1)]);
+            Check(fixture.Grid.SelectedItem is null); fixture.AssertArrow("Title", ListSortDirection.Ascending);
+        });
+        Test("expired disconnected future and unknown-only live snapshots hide runtime column", () =>
+        {
+            var active = Row("active", "A", state: RuntimeState.Active).Record;
+            var unknown = active with { State = RuntimeState.Unknown };
+            foreach (var live in new[]
+            {
+                Snapshot(ConnectionState.Live, [active], Now - MaxAge - TimeSpan.FromTicks(1)),
+                Snapshot(ConnectionState.Unavailable, [active]), Snapshot(ConnectionState.TimedOut, [active]),
+                Snapshot(ConnectionState.Incompatible, [active]), Snapshot(ConnectionState.HistoryOnly, [active]),
+                Snapshot(ConnectionState.Live, [active], Now.AddSeconds(6)),
+                Snapshot(ConnectionState.Live, [unknown]), Snapshot(ConnectionState.Live, []),
+                Snapshot(ConnectionState.Live, [active with { Id = " " }])
+            })
+            {
+                var fixture = new GridFixture(); fixture.Controller.SetRuntimeAvailability(true);
+                Check(!ChatMerge.HasFreshRuntime(live, Now, MaxAge));
+                fixture.Controller.SetRuntimeAvailability(ChatMerge.HasFreshRuntime(live, Now, MaxAge));
+                Equal(Visibility.Collapsed, fixture.Status.Visibility);
+            }
+        });
+        Test("fresh explicit states including idle allow runtime column without claiming business completion", () =>
+        {
+            foreach (var state in Enum.GetValues<RuntimeState>().Where(s => s != RuntimeState.Unknown))
+            {
+                var live = Snapshot(ConnectionState.Live, [Row("known", "K", state: state).Record], Now - MaxAge);
+                Check(ChatMerge.IsFresh(live, Now, MaxAge)); Check(ChatMerge.HasFreshRuntime(live, Now, MaxAge));
+                var fixture = new GridFixture(); fixture.Controller.SetRuntimeAvailability(ChatMerge.HasFreshRuntime(live, Now, MaxAge));
+                Equal(Visibility.Visible, fixture.Status.Visibility); Check(!RuntimeStates.Label(state).Contains("完了", StringComparison.Ordinal));
+            }
+        });
+        Test("legacy six-width migration maps retained identities and never assigns removed widths to project", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.RestoreColumnWidths(null, [111, 222, 333, 999, 444, 888]);
+            Equal(111d, fixture.Status.Width.Value); Equal(222d, fixture.Title.Width.Value);
+            Equal(333d, fixture.Columns["Location"].Width.Value); Equal(444d, fixture.Updated.Width.Value);
+            Equal(190d, fixture.Project.Width.Value);
+        });
+        Test("column width dictionary follows identity across column collection and display order changes", () =>
+        {
+            var first = new GridFixture();
+            first.Controller.RestoreColumnWidths(new Dictionary<string, double>
+            {
+                ["Title"] = 321, ["ProjectReference"] = 234, ["Location"] = 345,
+                [ChatGridController.UpdatedMember] = 167, ["Status"] = 156
+            }, null);
+            first.Controller.SetRuntimeAvailability(true); first.Layout();
+            var captured = first.Controller.CaptureColumnWidths();
+            Equal(5, captured.Count); Equal(234d, captured["ProjectReference"]);
+            var second = new GridFixture(reverseColumns: true);
+            second.Title.DisplayIndex = 1; second.Project.DisplayIndex = 0;
+            second.Controller.RestoreColumnWidths(captured, [900, 900, 900, 900, 900, 900]);
+            foreach (var (member, width) in captured) Equal(width, second.Columns[member].Width.Value);
+        });
+        Test("invalid stored widths are skipped while excessive widths are capped", () =>
+        {
+            var fixture = new GridFixture();
+            fixture.Controller.RestoreColumnWidths(new Dictionary<string, double>
+            {
+                ["Title"] = double.NaN, ["ProjectReference"] = double.PositiveInfinity,
+                ["Location"] = -20, [ChatGridController.UpdatedMember] = 59, ["Status"] = 5000, ["removed-column"] = 600
+            }, null);
+            Equal(260d, fixture.Title.Width.Value); Equal(190d, fixture.Project.Width.Value);
+            Equal(230d, fixture.Columns["Location"].Width.Value); Equal(145d, fixture.Updated.Width.Value);
+            Equal(1500d, fixture.Status.Width.Value);
+            fixture.Controller.RestoreColumnWidths(null, [901, 902, 903, 904, 905]);
+            Equal(260d, fixture.Title.Width.Value); Equal(190d, fixture.Project.Width.Value);
+        });
+        Test("project reference is labeled separately and folder remains the recorded working directory", () =>
+        {
+            var row = Row("reference", "Original exact title", project: "参考プロジェクト") with
+            { Record = Row("reference", "Original exact title", project: "参考プロジェクト").Record with { Project = "different-live-project" } };
+            Equal("参考プロジェクト", row.ProjectReference); Equal(@"C:\fixture\work", row.Location);
+            Check(row.ProjectReferenceTooltip.Contains("現在の所属を保証しません", StringComparison.Ordinal));
+            var missing = Row("missing", "No match"); Equal("未取得", missing.ProjectReference);
+            Check(missing.ProjectReferenceTooltip.Contains("未一致", StringComparison.Ordinal));
+            Equal("Original exact title", row.ToString());
+        });
+        Test("test harness never creates an Application or visible top-level window", () =>
+        {
+            Check(Application.Current is null, "tests must not instantiate the real app");
+            Equal(ApartmentState.STA, Thread.CurrentThread.GetApartmentState());
+        });
+    }
+
+    private static ChatRow Row(string id, string title, string? project = null, int minute = 0, RuntimeState state = RuntimeState.Unknown)
+        => new(new ChatRecord(id, title, @"C:\fixture\work", "synthetic preview", Now.AddMinutes(minute), false, false,
+            State: state, ProjectReferenceName: project), false);
+    private static LiveSnapshot Snapshot(ConnectionState connection, ChatRecord[] rows, DateTimeOffset? at = null)
+        => new(connection, rows, "synthetic fixture", at ?? Now);
+    private static ComboBox HistoryFilterCombo() => new()
+    {
+        ItemsSource = HistoryFilters.Choices,
+        DisplayMemberPath = nameof(HistoryFilterChoice.Label),
+        SelectedValuePath = nameof(HistoryFilterChoice.Value),
+        SelectedIndex = 0
+    };
+    private static void Test(string name, Action action) => Tests.Add((name, action));
+    private static void Check(bool value, string message = "Assertion failed") { if (!value) throw new InvalidOperationException(message); }
+    private static void Equal<T>(T expected, T actual)
+    { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new InvalidOperationException($"Expected {expected}; received {actual}"); }
+    private static void Sequence(string[] expected, string[] actual)
+    { Check(expected.SequenceEqual(actual), $"Expected [{string.Join(",", expected)}]; received [{string.Join(",", actual)}]"); }
+
+    private sealed class SortingDataGrid : DataGrid
+    {
+        public bool ClickHeader(DataGridColumn column)
+        {
+            var args = new DataGridSortingEventArgs(column);
+            OnSorting(args);
+            return args.Handled;
+        }
+    }
+
+    private sealed class GridFixture
+    {
+        public SortingDataGrid Grid { get; } = new()
+        {
+            AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
+            CanUserSortColumns = true, SelectionMode = DataGridSelectionMode.Single
+        };
+        public Dictionary<string, DataGridTextColumn> Columns { get; } = new(StringComparer.Ordinal);
+        public ChatGridController Controller { get; }
+        public DataGridTextColumn Title => Columns["Title"];
+        public DataGridTextColumn Project => Columns["ProjectReference"];
+        public DataGridTextColumn Status => Columns["Status"];
+        public DataGridTextColumn Updated => Columns[ChatGridController.UpdatedMember];
+        public string[] Ids => Grid.Items.Cast<ChatRow>().Select(row => row.Record.Id).ToArray();
+
+        public GridFixture(bool reverseColumns = false)
+        {
+            foreach (var (member, width) in new[] { ("Title", 260d), ("ProjectReference", 190d), ("Location", 230d), (ChatGridController.UpdatedMember, 145d), ("Status", 155d) })
+                Columns.Add(member, new DataGridTextColumn { Header = member, Binding = new Binding(member), SortMemberPath = member, Width = width });
+            foreach (var column in reverseColumns ? Columns.Values.Reverse() : Columns.Values) Grid.Columns.Add(column);
+            Status.Visibility = Visibility.Collapsed;
+            Controller = new ChatGridController(Grid, Status);
+        }
+        public void Layout()
+        {
+            Grid.Measure(new Size(1800, 600)); Grid.Arrange(new Rect(0, 0, 1800, 600)); Grid.UpdateLayout();
+        }
+        public void AssertArrow(string member, ListSortDirection direction)
+        {
+            Equal((ListSortDirection?)direction, Columns[member].SortDirection);
+            Equal(1, Grid.Columns.Count(column => column.SortDirection is not null));
+        }
+    }
+}

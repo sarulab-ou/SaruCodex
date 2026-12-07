@@ -1,0 +1,143 @@
+# SaruCodex v0.1.0
+
+既存の Windows 版 Codex の保存チャットを検索し、元のチャットを Codex で開くための、外付けの Windows アプリです。日本語 UI、C# / .NET 10 / WPF で実装しています。
+
+**初版は保存履歴の閲覧・検索・元チャットへの移動に集中します。** 実行状態の取得・表示は行わず、利用できない絞り込みや未対応の常時表示も出しません。連携調査の結果と制約は [Codex 連携方式](docs/codex-integration.md) を参照してください。
+
+会話・作業実行・外部接続・認証・承認は既存 Codex が担当します。SaruCodex は新しい app-server を起動せず、既存 Codex の設定や保存履歴を書き換えません。メッセージ送信、作業開始、承認、削除、アーカイブ変更、名前変更の操作はありません。
+
+## インストール・起動
+
+[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.0/SaruCodex_0.1.0_x64-setup.exe) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.0/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
+
+ダウンロードした `SaruCodex_0.1.0_x64-setup.exe` を使用します。ローカルでビルドする場合は同じファイルが `artifacts/installer/` に生成されます。
+
+1. インストーラーを実行します。既定では現在のユーザーの `%LOCALAPPDATA%\Programs\SaruCodex` にインストールされ、管理者権限は不要です。
+2. スタートメニューの **SaruCodex** から開きます。デスクトップのショートカットはインストール完了画面で任意に作成できます。
+3. 初回は保存履歴を読み込みます。必要なら「履歴フォルダ…」から別の保存先を選びます。
+
+既存版を上書きする場合は、トレイの「SaruCodexを終了」で終了してから実行してください。インストーラーは実行中のアプリを強制終了しません。Windows の「インストールされているアプリ」からアンインストールできます。アンインストール後も SaruCodex の設定は保持し、既存 Codex の保存データや URL 関連付けには触れません。
+
+### インストールせず起動
+
+ビルド済みの `artifacts/win-x64/SaruCodex.exe` をダブルクリックします。PowerShell からは、リポジトリで次を実行できます。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1
+```
+
+対象は Windows 10 / 11 の x64 です。成果物は .NET ランタイムを含み、起動先に .NET SDK をインストールする必要はありません。コピーする場合は **`artifacts/win-x64` フォルダー全体**を保持してください。SQLite は Windows 標準の `winsqlite3.dll` を利用します。インストーラーとアプリは署名なしです。上記の `ExecutionPolicy Bypass` はこの PowerShell プロセスだけに適用され、Windows の実行ポリシーを変更しません。
+
+## ヘルプから更新
+
+**ヘルプ → 更新を確認**から GitHub の公開済みバージョンを確認できます。現在より新しい正式版 `vX.Y.Z` が対象で、ドラフトとプレリリースは対象外です。まだ公開版がない場合や接続できない場合は、その状況を表示します。
+
+インストール済みの版と公開版が同じ場合は、新しい更新はないことを表示します。
+
+更新が見つかった場合は、確認後にインストーラーをダウンロードし、取得元・サイズ・GitHub の SHA-256 digest・`SHA256SUMS.txt` を検証します。検証できないファイルは起動しません。更新実行を選ぶと SaruCodex 自身を終了してセットアップを開き、インストーラーは最大 30 秒間、その終了を待ちます。既存の Codex や実行中チャットは停止しません。セットアップ完了時には SaruCodex を起動できます。
+
+初版の更新はインストーラー方式です。自動確認・無断更新・ZIP によるアプリ内差し替えは行いません。旧公開版から新公開版へ更新する一連の操作は、初回リリースのため未検証です。
+
+## ビルドとテスト
+
+Windows 側に .NET 10 SDK が必要です。実装に追加の NuGet パッケージは使用していません。初回の発行では、SDK にランタイムパックがなければ復元のためネットワーク接続が必要です。
+
+リポジトリの PowerShell で実行します。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1
+```
+
+このスクリプトは UTF-8 / 非対話設定を行い、Release ビルド、テスト、Windows x64 用の自己完結型発行を順に実施します。ビルドまたはテストに失敗した場合は発行を中止します。成果物は `artifacts/win-x64/` に出力され、Git の対象外です。
+
+インストーラーも作る場合は Windows 版 [NSIS 3 Unicode](https://nsis.sourceforge.io/Download) が必要です。インストール済みの NSIS、`NSIS_HOME`、`PATH`、または `artifacts/tools/nsis-*/makensis.exe` を検出します。公式ポータブル ZIP を `artifacts/tools/` に展開すれば、コンパイラーを Windows にインストールする必要はありません。
+
+```powershell
+# ビルド・テスト・発行・インストーラー作成をまとめて実行
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Installer
+
+# 常駐中の成果物を上書きせず、別フォルダーへビルドする場合
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Installer -PublishDirectory artifacts/review/win-x64
+
+# 発行済み成果物からインストーラーだけ作成
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-installer.ps1
+```
+
+コンパイラーの場所は `-NsisCompiler "C:\path\to\makensis.exe"` でも指定できます。出力は `artifacts/installer/SaruCodex_<version>_x64-setup.exe` と `SHA256SUMS.txt` です。ビルドスクリプトはローカル作成のみで、GitHub へのアップロードはしません。ヘルプの更新機能は、同じ正式版リリースにこの 2 ファイルと GitHub asset digest が揃っていることを要求します。
+
+テストだけを実行する場合:
+
+```powershell
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$env:CI = 'true'
+dotnet run --project .\tests\SaruCodex.Tests\SaruCodex.Tests.csproj --configuration Release
+dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --configuration Release
+```
+
+テストは実際の Codex の履歴を書き換えず、一時フォルダー内の模擬 DB と模擬パイプを使います。Git / GitHub CLI 操作には WSL を使用してください。このビルドスクリプトは commit、push、GitHub Release 公開を行いません。
+
+## 一覧と検索
+
+- 標準の列順は **プロジェクト / タイトル / 作業フォルダ / 更新日時** です。説明・種類の列はありません。列幅調整、列並べ替え、列のソート、ウィンドウサイズ変更ができます。
+- 初期表示は更新日時の新しい順で、見出しに降順マークが付きます。見出しをクリックして選んだ並び順は、自動・手動更新と次ページの追加取得後も保たれます。ソート対象は読み込み済みの行で、追加取得は引き続き更新日時順です。アプリを起動し直すと更新日時の降順に戻ります。
+- タイトルは保存されている `name` をそのまま表示し、空の場合のみ `title` を使用します。実在する 4 チャットについて、この `name` が Codex 内部一覧のタイトルと一致しました。
+- 説明は選択時の詳細に表示します。保存 DB の `preview` を使用し、入力文を含む場合があるため表示は 180 字までに省略します。会話全履歴・rollout 本文は読み込みません。新しい AI 契約や API キーは不要です。
+- 検索対象はタイトル、説明、作業フォルダーです。検索は読み込んだ最近の行だけでなく、DB 内の条件に該当する履歴を対象にします。
+- 1 ページは 100 件です。「次の100件を取得」で続きを取得し、ID で重複を除きます。表示件数・読み込んだ件数は **全チャット件数ではありません**。
+- 「すべて（未アーカイブ）」「最近更新（7日以内）」「アーカイブ」で絞り込めます。補助エージェントは初期状態では非表示で、チェックを入れると表示されます。
+- 「プロジェクト」は保存 DB の `projects` と `project_roots` を読み取り専用で照合します。Windows パスの区切り・大文字小文字・末尾区切り・拡張パス表記を正規化し、作業フォルダーが一意に完全一致する場合だけ保存名を表示します。子フォルダーは一致とせず、未一致・複数候補・未対応形式は「未取得」です。**現在の所属を保証する情報ではありません。** 見出しと各セルのツールチップに明示します。作業フォルダーとは別の列です。
+- 実行状態の列や未対応バナーは表示しません。「実行中」「対応待ち・承認待ち」の絞り込みもありません。ピン留め、未読、実行状態を DB から推測しません。
+
+一覧の自動更新は任意で 60 秒間隔に設定できます。同じ検索条件での更新では、すでに読み込んだ範囲を保って取り直します。上部には履歴の最終取得時刻を表示し、失敗した場合だけエラーと前回の履歴であることを示します。通常起動・更新時に内部ライブ経路への接続確認は行いません。
+
+## キーボードとトレイ
+
+| 操作 | 動作 |
+| --- | --- |
+| `Ctrl + F` / `Ctrl + L` | 検索欄へ移動して全選択 |
+| 検索欄で `↓` / `Enter` | 先頭の結果を選択 / 開く |
+| `F5` | 保存履歴を更新 |
+| 行を選択して `Enter` | 選択したチャットを Codex で開く |
+| 行をダブルクリック / 「Codexで開く」 | 選択したチャットを Codex で開く |
+| 「トレイへ」/ ウィンドウの最小化 | ウィンドウをトレイへ格納 |
+| トレイをクリック / 右クリックから「一覧を表示」 | ウィンドウを復帰 |
+| `Ctrl + Alt + S` | 有効化した場合のみ一覧を表示し、検索欄へ移動 |
+| 二重起動 | 既存の SaruCodex ウィンドウを復帰 |
+| ウィンドウの `×` / `Esc` | トレイへ格納して常駐を続ける |
+| 「終了」/ トレイの「SaruCodexを終了」 | SaruCodex を終了 |
+
+グローバルショートカットは初期状態では無効です。他アプリが使用中の場合は登録できない理由を表示します。一覧へ復帰すると検索欄へ移動して文字列を選択します。SaruCodex の終了は、Codex やそこで実行中のチャットを終了しません。
+
+「Windowsサインイン時に常駐」は任意で有効化できます。有効にすると現在のユーザーの Windows 自動起動に SaruCodex だけを登録し、ログイン時はトレイで待機します。初期状態は無効です。`SaruCodex.exe --background` でもトレイへ格納して起動できます。
+
+元チャットへの移動は、取得済み ID から `codex://threads/<thread-id>` を作成し、Windows の URL 起動処理へ渡します。コマンド文字列は実行しません。Codex の URL ハンドラーが利用できない場合は、Codex のインストール・起動を確認する案内を表示します。
+
+## 設定とデータ
+
+初期の保存履歴フォルダーは `%USERPROFILE%\.codex` です。別の場所を使う場合は「履歴フォルダ…」で指定します。`state_*.sqlite` を毎回検出し、バージョン番号を固定せずスキーマを確認します。新しい形式が未対応で旧 DB を参照した場合は、その旨を取得元情報に表示します。
+
+SaruCodex の設定は `%LOCALAPPDATA%\SaruCodex\settings.json` に保存します。履歴フォルダー、ウィンドウサイズ、列幅、自動更新、ショートカットなどが対象です。列幅は列の識別子ごとに保存し、旧設定からは残る列の幅だけを移行します。削除した説明・種類の幅は新しいプロジェクト列へ引き継ぎません。チャット本文や認証情報を永続保存・診断出力しません。`CODEX_THREAD_ID`、`CODEX_TURN_ID`、`CODEX_APP_TOOLS_PIPE_PATH` など、会話実行環境の情報を使わず動作します。インターネット向けの待受ポートを作りません。
+
+## 制約と検証記録
+
+- ライブの実行状態取得は未対応です。`idle` や `notLoaded` を業務完了とは扱いません。
+- app-tools の名前付きパイプと保存 DB は内部実装に依存し、将来の Codex 更新で使えなくなる可能性があります。形式変更は取得不能として表示します。
+- 既存 Codex の終了、再起動、更新、実行中チャットの中断を伴う検証は実施していません。
+- 実装・模擬試験・実機確認の違いと結果は [検証記録](docs/validation.md) に記載します。
+
+主な構成:
+
+```text
+src/SaruCodex.App/      WPF UI、トレイ、単一起動、Windows URL 起動、設定
+src/SaruCodex.Core/     モデル、状態の鮮度管理、交換可能な取得インターフェース
+src/SaruCodex.Core/History/  読み取り専用 SQLite 履歴取得
+src/SaruCodex.Core/Live/     診断用の内部パイプ接続確認（通常UIでは未使用）
+tests/SaruCodex.Tests/  外部テストフレームワーク不要の検証プログラム
+tests/SaruCodex.App.Tests/  WPFのソート・列表示・幅設定の検証
+scripts/               ビルド・起動
+installer/             現在のユーザー用の NSIS セットアップ定義
+docs/                  連携方式と検証記録
+```
+
+README・ユーザー別インストール・手動更新の流れは [SaruMD](https://github.com/sarulab-ou/SaruMD)、×/Escでの格納と検索欄へ戻る常駐操作は [SaruTask](https://github.com/sarulab-ou/saruTask) を参考にしています。アイコンの色は指定の RGB(0, 0, 127) です。原本・再生成方法は [assets/README.md](assets/README.md) に記録しています。

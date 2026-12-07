@@ -1,0 +1,15 @@
+<Window x:Class="SaruCodex.App.UpdateWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SaruCodexの更新" Width="600" Height="390" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid Margin="26">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TextBlock Text="SaruCodexの更新" FontSize="23" FontWeight="SemiBold"/>
+    <TextBlock x:Name="VersionLabel" Grid.Row="1" Margin="0,10,0,20" Foreground="#607087"/>
+    <TextBlock x:Name="StatusLabel" Grid.Row="2" Text="公開済みの更新を確認しています…" TextWrapping="Wrap" LineHeight="23"/>
+    <ProgressBar x:Name="Progress" Grid.Row="3" Height="5" Margin="0,12,0,20" IsIndeterminate="True"/>
+    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="CheckButton" Content="再確認" Click="Check_Click" IsEnabled="False"/>
+      <Button x:Name="InstallButton" Content="ダウンロードして更新" Click="Install_Click" IsEnabled="False" Background="#174F84" Foreground="White"/>
+      <Button x:Name="CloseButton" Content="閉じる" Click="Close_Click" IsCancel="True"/>
+    </StackPanel>
+  </Grid>
+</Window>
