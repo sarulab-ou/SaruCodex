@@ -2,7 +2,7 @@
 
 既存の Windows 版 Codex の保存チャットと、Codexが保持するChatGPT Webの一覧キャッシュを検索し、元のチャットへ移動するための外付けWindowsアプリです。日本語 UI、C# / .NET 10 / WPF で実装しています。
 
-最新版は **[v0.1.6](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.6)** です。ChatGPTから取得した行のプロジェクト欄を「ChatGPT Web」に変更しました。v0.1.4以降の「ヘルプ(H) → 更新を確認」からZIP方式で更新できます。
+最新版は **[v0.1.7](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.7)** です。ユーザー・AIの最後の発言を表示する「最新メッセージ」列と、青い線の内側を黒くしたアイコンを追加しました。v0.1.4以降の「ヘルプ(H) → 更新を確認」からZIP方式で更新できます。
 
 **初版は保存履歴の閲覧・検索・元チャットへの移動に集中します。** 実行状態の取得・表示は行わず、利用できない絞り込みや未対応の常時表示も出しません。連携調査の結果と制約は [Codex 連携方式](docs/codex-integration.md) を参照してください。
 
@@ -10,9 +10,9 @@
 
 ## インストール・起動
 
-[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.6/SaruCodex_0.1.6_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.6/SaruCodex_0.1.6_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.6/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
+[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.7/SaruCodex_0.1.7_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.7/SaruCodex_0.1.7_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.7/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
 
-ダウンロードした `SaruCodex_0.1.6_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
+ダウンロードした `SaruCodex_0.1.7_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
 
 1. インストーラーを実行します。既定では現在のユーザーの `%LOCALAPPDATA%\Programs\SaruCodex` にインストールされ、管理者権限は不要です。
 2. スタートメニューの **SaruCodex** から開きます。デスクトップのショートカットはインストール完了画面で任意に作成できます。
@@ -87,11 +87,13 @@ dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --co
 
 ## 一覧と検索
 
-- 標準の列順は **星 / プロジェクト / タイトル / 取得元 / 作業フォルダ / 更新日時** です。行の高さは36で、説明・種類の列はありません。星以外の列幅調整、列並べ替え、列のソート、ウィンドウサイズ変更ができます。
+- 標準の列順は **星 / プロジェクト / タイトル / 最新メッセージ / 取得元 / 作業フォルダ / 更新日時** です。行の高さは36で、説明・種類の列はありません。星以外の列幅調整、列並べ替え、列のソート（最新メッセージを除く）、ウィンドウサイズ変更ができます。
 - **☆をクリックすると上に固定、★をクリックすると解除**します。固定した行は常に先頭に並び、固定した行同士・それ以外の行同士では選択した並び順を使います。固定は即時保存され、再起動後も保たれます。最近100件に含まれない固定チャットも読み込みます。検索・アーカイブ・補助エージェント・最近更新の条件は固定した行にも適用されます。削除済みなど保存DBに見つからないIDは表示しません。
 - 初期表示は固定した行を先に置き、それぞれ更新日時の新しい順で、見出しに降順マークが付きます。見出しをクリックして選んだ並び順は、自動・手動更新と次ページの追加取得後も保たれます。ソート対象は読み込み済みの行で、追加取得は引き続き更新日時順です。アプリを起動し直すと更新日時の降順に戻ります。
 - タイトルは保存されている `name` をそのまま表示し、空の場合のみ `title` を使用します。実在する 4 チャットについて、この `name` が Codex 内部一覧のタイトルと一致しました。
-- 説明は選択時の詳細に表示します。保存 DB の `preview` を使用し、入力文を含む場合があるため表示は 180 字までに省略します。会話全履歴・rollout 本文は読み込みません。新しい AI 契約や API キーは不要です。
+- 説明は選択時の詳細に表示します。保存 DB の `preview` を使用し、入力文を含む場合があるため表示は 180 字までに省略します。最新メッセージとは別の情報です。新しい AI 契約や API キーは不要です。
+- **最新メッセージ**は、ユーザー・AIを問わず最後に保存された発言の抜粋です。「ユーザー:」「AI:」を付け、AIの途中経過も含めます。Codexの保存ログを画面に見えている行だけ読み取り、一覧は240字、ツールチップと選択行の詳細は最大1000字まで表示します。表示はプレーンテキストで、内容をコマンドやHTMLとして実行しません。
+- 最新メッセージはF5・任意の60秒更新で再取得します。全文検索やこの列による並べ替えは行いません。ログがない場合・未対応形式・読み取り範囲に発言がない場合は未取得とし、保存された説明で代用しません。実行中かどうかや作業完了の判定には使いません。ChatGPT Webの現在の一覧キャッシュには本文がないため「本文未取得」と表示します。
 - 検索対象はタイトル、説明、作業フォルダーです。検索は読み込んだ最近の行だけでなく、DB 内の条件に該当する履歴を対象にします。
 - 1 ページは取得元ごとに100件です。「次のページを取得」でそれぞれの続きを取得し、取得元・アカウント区分・IDで重複を除きます。表示件数・読み込んだ件数は **全チャット件数ではありません**。
 - 「すべて（未アーカイブ）」「最近更新（7日以内）」「アーカイブ」で絞り込めます。補助エージェントは初期状態では非表示で、チェックを入れると表示されます。
@@ -170,4 +172,4 @@ installer/             現在のユーザー用の NSIS セットアップ定義
 docs/                  連携方式と検証記録
 ```
 
-README・ユーザー別インストール・手動更新の流れは [SaruMD](https://github.com/sarulab-ou/SaruMD)、×/Escでの格納と検索欄へ戻る常駐操作は [SaruTask](https://github.com/sarulab-ou/saruTask) を参考にしています。アイコンの色は指定の RGB(0, 0, 127) です。原本・再生成方法は [assets/README.md](assets/README.md) に記録しています。
+README・ユーザー別インストール・手動更新の流れは [SaruMD](https://github.com/sarulab-ou/SaruMD)、×/Escでの格納と検索欄へ戻る常駐操作は [SaruTask](https://github.com/sarulab-ou/saruTask) を参考にしています。アイコンは指定の RGB(0, 0, 127) の青い線を残し、内側を黒く塗り、外側は透明にしています。原本・再生成方法は [assets/README.md](assets/README.md) に記録しています。

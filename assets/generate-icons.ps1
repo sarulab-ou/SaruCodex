@@ -19,9 +19,21 @@ $document.DocumentElement.SetAttribute('viewBox', '158 158 400 400')
 $document.DocumentElement.SetAttribute('width', '256')
 $document.DocumentElement.SetAttribute('height', '256')
 $paths[0].SetAttribute('fill', '#00007F')
+# The first closed contour is the blossom's outer silhouette. A black underlay fills
+# every enclosed opening while the unchanged blue glyph preserves its original lines.
+$pathData = $paths[0].GetAttribute('d')
+$outerContour = [regex]::Match($pathData, '^\s*[Mm][^Zz]+[Zz]')
+if (-not $outerContour.Success) { throw 'The closed outer silhouette is missing.' }
+$underlay = $document.CreateElement('path', $document.DocumentElement.NamespaceURI)
+$underlay.SetAttribute('d', $outerContour.Value)
+$underlay.SetAttribute('fill', '#000000')
+[void]$document.DocumentElement.InsertBefore($underlay, $paths[0])
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'SaruCodex.svg'), $document.OuterXml)
-$geometry = [Windows.Media.Geometry]::Parse($paths[0].GetAttribute('d'))
+$geometry = [Windows.Media.Geometry]::Parse($pathData)
 $geometry.Freeze()
+$backgroundGeometry = [Windows.Media.Geometry]::Parse($outerContour.Value)
+$backgroundGeometry.Freeze()
+$backgroundBrush = [Windows.Media.Brushes]::Black
 $brush = New-Object Windows.Media.SolidColorBrush([Windows.Media.Color]::FromRgb(0, 0, 127))
 $brush.Freeze()
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
@@ -31,6 +43,7 @@ foreach ($size in $sizes) {
     $context = $visual.RenderOpen()
     $context.PushTransform((New-Object Windows.Media.ScaleTransform(($size / 400.0), ($size / 400.0))))
     $context.PushTransform((New-Object Windows.Media.TranslateTransform(-158, -158)))
+    $context.DrawGeometry($backgroundBrush, $null, $backgroundGeometry)
     $context.DrawGeometry($brush, $null, $geometry)
     $context.Pop()
     $context.Pop()
@@ -59,4 +72,4 @@ try {
     }
     foreach ($frame in $frames) { $writer.Write([byte[]]$frame) }
 } finally { $writer.Dispose(); $output.Dispose() }
-Write-Output 'Generated SaruCodex.svg/.png/.ico; RGB(0,0,127); 16/24/32/48/64/128/256 px.'
+Write-Output 'Generated SaruCodex.svg/.png/.ico; blue RGB(0,0,127) lines, black interior, transparent exterior; 16/24/32/48/64/128/256 px.'

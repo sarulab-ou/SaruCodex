@@ -35,6 +35,7 @@ internal static class Program
 
     private static void RegisterTests()
     {
+        MessagePreviewTests.Register(Test);
         Test("selection and sorting retain the source and account when raw chat IDs collide", () =>
         {
             var fixture = new GridFixture(); var codex = Row("same-id", "Codex");

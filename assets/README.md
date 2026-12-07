@@ -1,8 +1,8 @@
 # SaruCodex アイコン
 
-利用者の指定により、OpenAI Blossom の形状を Sarulab 色 **RGB(0, 0, 127) / `#00007F`** にした SaruCodex のアイコンです。背景は透明です。
+利用者の指定により、OpenAI Blossom の線を Sarulab 色 **RGB(0, 0, 127) / `#00007F`** とし、線に囲まれた内側を **黒 / `#000000`** で塗った SaruCodex のアイコンです。ロゴの外側は透明です。
 
-- `SaruCodex.svg`: 公式 SVG の path 形状を維持し、fill と余白（viewBox）を変更した作業用原本。
+- `SaruCodex.svg`: 公式 SVG の青い path 形状を維持し、外周シルエットの黒い下地と余白（viewBox）を設定した生成物。
 - `SaruCodex.png`: 256×256 の表示確認用画像。
 - `SaruCodex.ico`: Windows 用。16、24、32、48、64、128、256 px を格納。
 - `source/openai-blossom.svg`: 取得した公式原本。変更しない。
@@ -18,7 +18,7 @@
 
 ## 再生成
 
-Windows 標準の WPF 描画機能を使用。原本のハッシュを検査し、SVG の path を各サイズで描画して PNG フレームを含む ICO を生成します。塗りは `#00007F` です。
+Windows 標準の WPF 描画機能を使用。原本のハッシュを検査し、最初の閉じた contour（外周）を黒い下地として描画した上に、変更していない元の path を `#00007F` で描画します。これにより囲まれた開口部だけが黒くなり、外側の透明部分は維持されます。各サイズの PNG フレームを含む ICO を生成します。色と描画方法の変更は `generate-icons.ps1` に加え、生成物だけを手修正しないでください。
 
 ```powershell
 $env:CI="true"

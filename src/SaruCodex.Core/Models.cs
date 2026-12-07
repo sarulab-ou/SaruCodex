@@ -12,7 +12,7 @@ public sealed record ChatRecord(
     string? ParentId = null, string? Project = null,
     RuntimeState State = RuntimeState.Unknown, DateTimeOffset? StateObservedAt = null,
     string? Host = null, string? ProjectReferenceName = null,
-    ChatSource Source = ChatSource.Codex, string? AccountScope = null)
+    ChatSource Source = ChatSource.Codex, string? AccountScope = null, string? RolloutPath = null)
 {
     public string Key => ChatIdentity.Prefix(Source, AccountScope) + Id;
 }
@@ -132,4 +132,12 @@ public static class ChatLink
             throw new IntegrationException("チャットIDの形式が未対応です。URLを開けません。");
         return new Uri("codex://threads/" + Uri.EscapeDataString(id));
     }
+}
+
+public enum MessagePreviewState { Available, NoMessage, Unavailable, Unsupported }
+public sealed record MessagePreview(MessagePreviewState State, string Text = "", DateTimeOffset? Timestamp = null,
+    string? Phase = null, string? Role = null);
+public interface IMessagePreviewProvider
+{
+    Task<MessagePreview> ReadAsync(ChatRecord chat, CancellationToken cancellationToken);
 }

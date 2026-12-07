@@ -48,7 +48,7 @@
     </Grid>
     <Border Grid.Row="2" Background="White" BorderBrush="#DCE2EC" BorderThickness="1" CornerRadius="6">
       <Grid>
-        <DataGrid x:Name="ChatGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF0F5" RowHeight="36" ColumnHeaderHeight="40" FrozenColumnCount="1" BorderThickness="0" Background="White" AlternatingRowBackground="#FAFBFD" EnableRowVirtualization="True" EnableColumnVirtualization="True" SelectionChanged="Chat_Selected" MouseDoubleClick="Chat_DoubleClick" AutomationProperties.Name="チャット一覧">
+        <DataGrid x:Name="ChatGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF0F5" RowHeight="36" ColumnHeaderHeight="40" FrozenColumnCount="1" BorderThickness="0" Background="White" AlternatingRowBackground="#FAFBFD" EnableRowVirtualization="True" EnableColumnVirtualization="True" SelectionChanged="Chat_Selected" MouseDoubleClick="Chat_DoubleClick" LoadingRow="Chat_LoadingRow" ScrollViewer.ScrollChanged="Chat_ScrollChanged" AutomationProperties.Name="チャット一覧">
           <DataGrid.Resources><Style TargetType="DataGridColumnHeader"><Setter Property="Padding" Value="12,8"/><Setter Property="Background" Value="#EDF1F7"/><Setter Property="FontWeight" Value="SemiBold"/></Style><Style x:Key="CellText" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="10,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/></Style></DataGrid.Resources>
           <DataGrid.RowStyle>
             <Style TargetType="DataGridRow">
@@ -72,6 +72,10 @@
               <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding ProjectReferenceTooltip}"/></Style></DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" SortMemberPath="Title" Width="2*" MinWidth="200" ElementStyle="{StaticResource CellText}"/>
+            <DataGridTextColumn Header="最新メッセージ" Binding="{Binding Message.Text}" SortMemberPath="LatestMessage" CanUserSort="False" Width="320" MinWidth="160">
+              <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="ユーザー・AIを問わず、最後に保存された発言の抜粋。表示中の行だけ読み取ります。ChatGPTの本文は未取得です。"/></Style></DataGridTextColumn.HeaderStyle>
+              <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding Message.Tooltip}"/></Style></DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="取得元" Binding="{Binding SourceLabel}" SortMemberPath="SourceLabel" Width="120" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn Header="作業フォルダ" Binding="{Binding Location}" SortMemberPath="Location" Width="1.4*" MinWidth="150" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn Header="更新日時" Binding="{Binding Updated}" Width="145" SortMemberPath="Record.UpdatedAt" ElementStyle="{StaticResource CellText}"/>

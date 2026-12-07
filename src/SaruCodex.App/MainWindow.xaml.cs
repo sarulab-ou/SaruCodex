@@ -30,6 +30,9 @@ public partial class MainWindow : Window
     private DateTimeOffset? _lastAttempt;
     private readonly IChatLauncher _launcher = new WindowsChatLauncher();
     private readonly ChatGridController _gridController;
+    private MessagePreviewController _messagePreviews;
+    private MessagePreviewCell? _selectedMessage;
+    private readonly DispatcherTimer _messageTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly Forms.NotifyIcon _tray;
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(60) };
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
@@ -43,6 +46,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         _codexSession = new HistorySourceSession(new SqliteHistoryProvider(_settings.CodexHome));
+        _messagePreviews = new MessagePreviewController(new RolloutMessageProvider(_settings.CodexHome));
         InitializeComponent();
         _gridController = new ChatGridController(ChatGrid, StatusColumn);
         Width = Math.Clamp(_settings.Width, MinWidth, Math.Max(MinWidth, SystemParameters.WorkArea.Width));
@@ -65,6 +69,16 @@ public partial class MainWindow : Window
         _searchTimer.Tick += async (_, _) => { _searchTimer.Stop(); await LoadAsync(false); };
         _refreshTimer.Tick += async (_, _) => { if (!_busy && AutoBox.IsChecked == true) await LoadAsync(false); };
         _expiryTimer.Tick += (_, _) => Render();
+        _messageTimer.Tick += async (_, _) =>
+        {
+            _messageTimer.Stop();
+            if (!_closed && IsVisible) await _messagePreviews.LoadVisibleAsync(VisibleRows(ChatGrid).Select(row => row.Record.Key).ToArray());
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) ScheduleMessageRead();
+            else { _messageTimer.Stop(); _ = _messagePreviews.LoadVisibleAsync(Array.Empty<string>()); }
+        };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
         SourceInitialized += (_, _) =>
         {
@@ -90,6 +104,7 @@ public partial class MainWindow : Window
         var operation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         _operation = operation;
         _lastAttempt = DateTimeOffset.Now;
+        if (!more) _messagePreviews.Invalidate();
         _busy = true;
         RefreshButton.IsEnabled = false; MoreButton.IsEnabled = false;
         CountLabel.Text = "読み取り中…";
@@ -192,13 +207,17 @@ public partial class MainWindow : Window
     {
         if (_closed || !_ready) return;
         var now = DateTimeOffset.Now;
-        var codexRows = _codexSession.Chats.Select(chat => new ChatRow(chat, _codexSession.Error is not null, _settings.IsPinned(chat)));
+        var codexRows = _codexSession.Chats.Select(chat => new ChatRow(chat, _codexSession.Error is not null, _settings.IsPinned(chat),
+            _messagePreviews.GetCell(chat, _codexSession.Error is not null)));
         var webRows = (_chatGptSession?.Chats ?? Array.Empty<ChatRecord>()).Select(chat =>
-            new ChatRow(chat, _chatGptDiscoveryError is not null || _chatGptSession?.Error is not null, _settings.IsPinned(chat)));
+            new ChatRow(chat, _chatGptDiscoveryError is not null || _chatGptSession?.Error is not null, _settings.IsPinned(chat),
+                _messagePreviews.GetCell(chat, _chatGptDiscoveryError is not null || _chatGptSession?.Error is not null)));
         var loaded = codexRows.Concat(webRows).DistinctBy(row => row.Record.Key, StringComparer.Ordinal)
             .Where(row => Sources == SourceFilter.All || (Sources == SourceFilter.Codex ? row.Record.Source == ChatSource.Codex : row.Record.Source == ChatSource.ChatGpt)).ToArray();
         var rows = loaded.Where(row => ChatMerge.Matches(row.Record, SearchBox.Text, Filter, SubagentsBox.IsChecked == true, now)).ToArray();
         _gridController.SetRows(rows);
+        _messagePreviews.Prune(rows.Select(row => row.Record.Key));
+        ScheduleMessageRead();
         var errors = new List<string>();
         if (Sources != SourceFilter.ChatGpt && _codexSession.Error is { } codexError) errors.Add("Codex: " + codexError);
         var webError = _chatGptDiscoveryError ?? _chatGptSession?.Error;
@@ -220,6 +239,30 @@ public partial class MainWindow : Window
     }
 
     public void RestoreWindow() => RestoreWindow(maximize: false);
+
+    private void ScheduleMessageRead()
+    {
+        if (!_ready || _closed || !IsVisible) return;
+        _messageTimer.Stop(); _messageTimer.Start();
+    }
+    private void Chat_LoadingRow(object sender, DataGridRowEventArgs e) => ScheduleMessageRead();
+    private void Chat_ScrollChanged(object sender, ScrollChangedEventArgs e) => ScheduleMessageRead();
+    private IEnumerable<ChatRow> VisibleRows(DependencyObject parent)
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is DataGridRow container)
+            {
+                if (container.IsVisible && container.Item is ChatRow row)
+                {
+                    Point position = container.TranslatePoint(new Point(), ChatGrid);
+                    if (position.Y < ChatGrid.ActualHeight && position.Y + container.ActualHeight > 0) yield return row;
+                }
+            }
+            else foreach (var row in VisibleRows(child)) yield return row;
+        }
+    }
 
     private void RestoreWindow(bool maximize)
     {
@@ -328,13 +371,22 @@ public partial class MainWindow : Window
     }
     private void Chat_Selected(object sender, SelectionChangedEventArgs e)
     {
+        if (_selectedMessage is not null) _selectedMessage.PropertyChanged -= SelectedMessage_Changed;
+        var row = ChatGrid.SelectedItem as ChatRow;
+        _selectedMessage = row?.Message;
+        if (_selectedMessage is not null) _selectedMessage.PropertyChanged += SelectedMessage_Changed;
+        UpdateSelectedDetails();
+    }
+    private void SelectedMessage_Changed(object? sender, PropertyChangedEventArgs e) => UpdateSelectedDetails();
+    private void UpdateSelectedDetails()
+    {
         var row = ChatGrid.SelectedItem as ChatRow;
         OpenButton.IsEnabled = row is not null;
         OpenButton.Content = row?.Record.Source == ChatSource.ChatGpt ? "ChatGPTで開く (Enter)" : "Codexで開く (Enter)";
-        DetailsBox.Text = row is null ? "" : $"{row.Title}\n取得元: {row.SourceLabel}\nプロジェクト: {row.ProjectReference}\n{row.Location}\n{row.Summary}\nID: {row.Record.Id}" +
+        DetailsBox.Text = row is null ? "" : $"{row.Title}\n取得元: {row.SourceLabel}\nプロジェクト: {row.ProjectReference}\n{row.Location}\n{row.Summary}\n最新メッセージ: {row.Message?.Text ?? "未取得"}\n{row.Message?.Tooltip}\nID: {row.Record.Id}" +
             (row.Record.Source == ChatSource.ChatGpt
                 ? "\n既存Codexが保持するChatGPTのキャッシュです。会話本文は取得しません。ブラウザーでは対応するアカウントでログインしてください。"
-                : (row.Record.ParentId is null ? "" : $"\n親チャット: {row.Record.ParentId}") + "\nプロジェクト名は保存DBからの参考情報です。説明は保存 preview です。会話全履歴は取得しません。");
+                : (row.Record.ParentId is null ? "" : $"\n親チャット: {row.Record.ParentId}") + "\nプロジェクト名は保存DBからの参考情報です。説明は保存 preview です。最新メッセージは保存ログの末尾から取得します。");
     }
     private async void Window_KeyDown(object sender, KeyEventArgs e)
     {
@@ -395,6 +447,8 @@ public partial class MainWindow : Window
         _settings.HistoryDirectory = dialog.FolderName;
         _operation?.Cancel();
         _codexSession = new HistorySourceSession(new SqliteHistoryProvider(_settings.CodexHome));
+        _messagePreviews.Dispose();
+        _messagePreviews = new MessagePreviewController(new RolloutMessageProvider(_settings.CodexHome));
         _chatGptSession = null; _chatGptScope = null; _chatGptDiscoveryError = null;
         _settings.ChatGptAccountScope = null;
         SaveSettings();
@@ -430,7 +484,8 @@ public partial class MainWindow : Window
         if (!_exiting) { e.Cancel = true; Hide(); return; }
         _closed = true;
         _operation?.Cancel();
-        _refreshTimer.Stop(); _searchTimer.Stop(); _expiryTimer.Stop();
+        _refreshTimer.Stop(); _searchTimer.Stop(); _expiryTimer.Stop(); _messageTimer.Stop();
+        _messagePreviews.Dispose();
         if (WindowState == WindowState.Normal) { _settings.Width = Width; _settings.Height = Height; }
         _settings.ColumnWidthsById = _gridController.CaptureColumnWidths();
         _settings.ColumnWidths = null;
@@ -446,7 +501,7 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
 }
 
-public sealed record ChatRow(ChatRecord Record, bool Stale, bool IsPinned = false)
+public sealed record ChatRow(ChatRecord Record, bool Stale, bool IsPinned = false, MessagePreviewCell? Message = null)
 {
     public string PinSymbol => IsPinned ? "★" : "☆";
     public string PinAction => IsPinned ? "上部固定を解除" : "上に固定";

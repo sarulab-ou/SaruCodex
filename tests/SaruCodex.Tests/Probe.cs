@@ -93,6 +93,34 @@ internal static class Probe
         }
     }
 
+    public static async Task<int> CheckMessagesAsync(string codexHome)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            var page = await new SqliteHistoryProvider(codexHome).ReadPageAsync(new HistoryQuery(PageSize: 5), deadline.Token);
+            var provider = new RolloutMessageProvider(codexHome);
+            var results = new List<MessagePreview>();
+            foreach (var chat in page.Chats) results.Add(await provider.ReadAsync(chat, deadline.Token));
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                mode = "read-only latest-message probe; no bodies or identifiers in output",
+                records = results.Count,
+                states = results.GroupBy(item => item.State.ToString()).ToDictionary(group => group.Key, group => group.Count()),
+                userMessages = results.Count(item => item.Role == "user"),
+                assistantMessages = results.Count(item => item.Role == "assistant"),
+                withinTextLimit = results.All(item => item.Text.Length <= 1000),
+                codexEnvironmentPresent = Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(key => key.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase))
+            }));
+            return results.Count != 0 && results.All(item => item.State == MessagePreviewState.Available) ? 0 : 1;
+        }
+        catch (Exception)
+        {
+            Console.WriteLine("{\"result\":\"read-only message probe failed\"}");
+            return 1;
+        }
+    }
+
     public static async Task<int> CheckUpdatesAsync()
     {
         using var client = new GithubUpdateClient();

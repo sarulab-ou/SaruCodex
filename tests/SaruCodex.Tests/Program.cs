@@ -15,12 +15,14 @@ internal static class Program
             if (args.Length == 2 && args[0] == "--probe") return await Probe.RunAsync(args[1]);
             if (args.Length == 2 && args[0] == "--probe-pins") return await Probe.CheckPinnedHistoryAsync(args[1]);
             if (args.Length == 2 && args[0] == "--probe-chatgpt") return await Probe.CheckChatGptAsync(args[1]);
+            if (args.Length == 2 && args[0] == "--probe-messages") return await Probe.CheckMessagesAsync(args[1]);
             if (args.Length == 1 && args[0] == "--check-updates") return await Probe.CheckUpdatesAsync();
-            Console.Error.WriteLine("Usage: SaruCodex.Tests [--probe <codexHome> | --probe-pins <codexHome> | --probe-chatgpt <codexHome> | --check-updates]"); return 2;
+            Console.Error.WriteLine("Usage: SaruCodex.Tests [--probe <codexHome> | --probe-pins <codexHome> | --probe-chatgpt <codexHome> | --probe-messages <codexHome> | --check-updates]"); return 2;
         }
         ModelTests();
         SourceIdentityTests.Register(Add);
         HistoryTests.Register(Add);
+        RolloutMessageTests.Register(Add);
         ChatGptCatalogTests.Register(Add);
         HistorySourceSessionTests.Register(Add);
         PinnedHistoryReaderTests.Register(Add);
