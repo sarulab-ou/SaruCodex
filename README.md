@@ -2,7 +2,7 @@
 
 既存の Windows 版 Codex の保存チャットを検索し、元のチャットを Codex で開くための、外付けの Windows アプリです。日本語 UI、C# / .NET 10 / WPF で実装しています。
 
-最新版は **[v0.1.2](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.2)** です。星マークによる上部固定と、行の高さを36に縮めた一覧表示を追加しました。
+最新版は **[v0.1.3](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.3)** です。チャット行の右クリックからCodexのURLをコピーできるようになりました。
 
 **初版は保存履歴の閲覧・検索・元チャットへの移動に集中します。** 実行状態の取得・表示は行わず、利用できない絞り込みや未対応の常時表示も出しません。連携調査の結果と制約は [Codex 連携方式](docs/codex-integration.md) を参照してください。
 
@@ -10,9 +10,9 @@
 
 ## インストール・起動
 
-[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.2/SaruCodex_0.1.2_x64-setup.exe) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.2/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
+[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.3/SaruCodex_0.1.3_x64-setup.exe) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.3/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
 
-ダウンロードした `SaruCodex_0.1.2_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
+ダウンロードした `SaruCodex_0.1.3_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
 
 1. インストーラーを実行します。既定では現在のユーザーの `%LOCALAPPDATA%\Programs\SaruCodex` にインストールされ、管理者権限は不要です。
 2. スタートメニューの **SaruCodex** から開きます。デスクトップのショートカットはインストール完了画面で任意に作成できます。
@@ -106,6 +106,7 @@ dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --co
 | 行を選択して `Enter` | 選択したチャットを Codex で開く |
 | 星ボタンを選択して `Space` / `Enter` | 上部固定・解除（元チャットは開かない） |
 | 行をダブルクリック / 「Codexで開く」 | 選択したチャットを Codex で開く |
+| 行を右クリック → 「URLをコピー」 | その行の `codex://threads/<thread-id>` をクリップボードへコピー |
 | 表示 → トレイへ格納 / ウィンドウの最小化 | ウィンドウをトレイへ格納 |
 | トレイをクリック / 右クリックから「一覧を表示」 | ウィンドウを復帰 |
 | `Ctrl + Alt + C` | 有効化した場合のみ一覧を最前面に最大化して表示し、検索欄へ移動 |
@@ -118,6 +119,8 @@ dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --co
 「Windowsサインイン時に常駐」は任意で有効化できます。有効にすると現在のユーザーの Windows 自動起動に SaruCodex だけを登録し、ログイン時はトレイで待機します。初期状態は無効です。`SaruCodex.exe --background` でもトレイへ格納して起動できます。
 
 元チャットへの移動は、取得済み ID から `codex://threads/<thread-id>` を作成し、Windows の URL 起動処理へ渡します。コマンド文字列は実行しません。Codex の URL ハンドラーが利用できない場合は、Codex のインストール・起動を確認する案内を表示します。
+
+行の右クリックメニューの「URLをコピー」は、以前の選択行ではなく、右クリックした行のURLをコピーします。行にフォーカスがある場合は `Shift + F10` / メニューキーでも利用できます。コピー操作ではCodexを起動せず、クリップボードを使用できない場合は再試行の案内を表示します。
 
 ## 設定とデータ
 

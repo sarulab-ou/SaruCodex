@@ -214,8 +214,33 @@ public partial class MainWindow : Window
     private void Chat_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         // Header double-click should resize a column, never launch an old selection.
-        if (!IsInsideButton(e.OriginalSource as DependencyObject) &&
+        if (e.ChangedButton == MouseButton.Left && !IsInsideButton(e.OriginalSource as DependencyObject) &&
             ItemsControl.ContainerFromElement(ChatGrid, e.OriginalSource as DependencyObject) is DataGridRow) OpenSelected();
+    }
+    private void Chat_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not DataGridRow { Item: ChatRow row, ContextMenu: { } menu })
+        {
+            e.Handled = true;
+            return;
+        }
+        ChatGrid.SelectedItem = row;
+        // Capture the requested ID before refresh/sorting can replace or recycle the row.
+        menu.Tag = row.Record.Id;
+    }
+    private void CopyUrl_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not MenuItem { Parent: ContextMenu { Tag: string id } }) return;
+        try { Clipboard.SetText(ChatLink.Create(id).AbsoluteUri); }
+        catch (IntegrationException)
+        {
+            MessageBox.Show(this, "チャットIDの形式が未対応のため、URLをコピーできません。", "URLのコピー", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (ExternalException)
+        {
+            MessageBox.Show(this, "クリップボードにコピーできませんでした。他のアプリが使用中の可能性があります。少し待ってから、もう一度お試しください。", "URLのコピー", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
     private static bool IsInsideButton(DependencyObject? source)
     {
