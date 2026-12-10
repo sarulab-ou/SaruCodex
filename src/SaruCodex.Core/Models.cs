@@ -12,7 +12,8 @@ public sealed record ChatRecord(
     string? ParentId = null, string? Project = null,
     RuntimeState State = RuntimeState.Unknown, DateTimeOffset? StateObservedAt = null,
     string? Host = null, string? ProjectReferenceName = null,
-    ChatSource Source = ChatSource.Codex, string? AccountScope = null, string? RolloutPath = null)
+    ChatSource Source = ChatSource.Codex, string? AccountScope = null, string? RolloutPath = null,
+    string? ReasoningEffort = null)
 {
     public string Key => ChatIdentity.Prefix(Source, AccountScope) + Id;
 }

@@ -89,6 +89,8 @@ public sealed class SqliteHistoryProvider(string codexHome) : IHistoryProvider
         string Optional(string name) => columns.Contains(name) ? "t." + name : "NULL";
         string title = columns.Contains("name") ? "COALESCE(NULLIF(t.name,''),t.title)" : "t.title";
         string preview = columns.Contains("preview") ? "COALESCE(t.preview,'')" : "''";
+        string reasoningEffort = columns.Contains("reasoning_effort")
+            ? "CASE WHEN typeof(t.reasoning_effort) = 'text' THEN t.reasoning_effort END" : "NULL";
         string seconds = columns.Contains("updated_at") ? "t.updated_at * 1000" : "0";
         string updated = columns.Contains("updated_at_ms") ? $"COALESCE(t.updated_at_ms,{seconds},0)" : $"COALESCE({seconds},0)";
         string parent = schema.SpawnEdges ? "e.parent_thread_id" : "NULL";
@@ -126,7 +128,7 @@ public sealed class SqliteHistoryProvider(string codexHome) : IHistoryProvider
             parameters.AddRange([cursor.Updated, cursor.Updated, cursor.Id]);
         }
         parameters.Add(query.PageSize + 1);
-        string sql = $"SELECT t.id,{title},t.cwd,{preview},{updated},t.archived,t.source,{Optional("thread_source")},{Optional("agent_path")},{parent},{Optional("attached_thread_parent_id")},{Optional("rollout_path")} "
+        string sql = $"SELECT t.id,{title},t.cwd,{preview},{updated},t.archived,t.source,{Optional("thread_source")},{Optional("agent_path")},{parent},{Optional("attached_thread_parent_id")},{Optional("rollout_path")},{reasoningEffort} "
             + $"FROM threads t{edgeJoin} WHERE {string.Join(" AND ", clauses)} ORDER BY {updated} DESC,t.id DESC LIMIT ?";
         var rows = database.Query(sql, parameters, token);
         var projectReferences = SavedProjectLookup.Read(database, token);
@@ -170,7 +172,8 @@ public sealed class SqliteHistoryProvider(string codexHome) : IHistoryProvider
         try { updated = DateTimeOffset.FromUnixTimeMilliseconds(ParseTimestamp(row[4])); }
         catch (ArgumentOutOfRangeException) { throw new IntegrationException("保存履歴の更新日時形式が未対応です。"); }
         return new ChatRecord(row[0]!, row[1] ?? "", row[2] ?? "", row[3] ?? "", updated,
-            row[5] == "1", subagent, parent, RolloutPath: row[11]);
+            row[5] == "1", subagent, parent, RolloutPath: row[11],
+            ReasoningEffort: string.IsNullOrWhiteSpace(row[12]) ? null : row[12]!.Trim());
     }
 
     private static long ParseTimestamp(string? value) => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed)

@@ -384,7 +384,7 @@ public partial class MainWindow : Window
         var row = ChatGrid.SelectedItem as ChatRow;
         OpenButton.IsEnabled = row is not null;
         OpenButton.Content = row?.Record.Source == ChatSource.ChatGpt ? "ChatGPTで開く (Enter)" : "Codexで開く (Enter)";
-        DetailsBox.Text = row is null ? "" : $"{row.Title}\n取得元: {row.SourceLabel}\nプロジェクト: {row.ProjectReference}\n{row.Location}\n{row.Summary}\n最新メッセージ: {row.Message?.Text ?? "未取得"}\n{row.Message?.Tooltip}\nID: {row.Record.Id}" +
+        DetailsBox.Text = row is null ? "" : $"{row.Title}\n取得元: {row.SourceLabel}\nプロジェクト: {row.ProjectReference}\n思考量（保存値）: {row.ReasoningEffort}\n{row.Location}\n{row.Summary}\n最新メッセージ: {row.Message?.Text ?? "未取得"}\n{row.Message?.Tooltip}\nID: {row.Record.Id}" +
             (row.Record.Source == ChatSource.ChatGpt
                 ? "\n既存Codexが保持するChatGPTのキャッシュです。会話本文は取得しません。ブラウザーでは対応するアカウントでログインしてください。"
                 : (row.Record.ParentId is null ? "" : $"\n親チャット: {row.Record.ParentId}") + "\nプロジェクト名は保存DBからの参考情報です。説明は保存 preview です。最新メッセージは保存ログの末尾から取得します。");
@@ -513,6 +513,12 @@ public sealed record ChatRow(ChatRecord Record, bool Stale, bool IsPinned = fals
     public string PinAction => IsPinned ? "上部固定を解除" : "上に固定";
     public string Title => Record.Title;
     public string SourceLabel => (Record.Source == ChatSource.ChatGpt ? "ChatGPT" : "Codex") + (Stale ? "（前回）" : "");
+    public string ReasoningEffort => Record.Source == ChatSource.Codex && !string.IsNullOrWhiteSpace(Record.ReasoningEffort)
+        ? Record.ReasoningEffort : "未取得";
+    public string ReasoningEffortTooltip => Record.Source == ChatSource.ChatGpt ? "ChatGPT Webの思考量は取得していません。"
+        : string.IsNullOrWhiteSpace(Record.ReasoningEffort)
+        ? "保存DBから思考量を取得できません。値がない場合や未対応の保存形式を含みます。"
+        : $"{Record.ReasoningEffort}\n保存DBに記録された思考量の設定値です。現在実行中の設定を保証しません。" + (Stale ? "\n前回取得した値を表示しています。" : "");
     public string Status => Stale ? "? 取得失敗・不明" : RuntimeStates.Label(Record.State);
     public string ProjectReference => Record.Source == ChatSource.ChatGpt ? "ChatGPT Web" : Record.ProjectReferenceName ?? "未取得";
     public string ProjectReferenceTooltip => Record.Source == ChatSource.ChatGpt ? "ChatGPT Webから取得したチャットです。個別のプロジェクト名は取得していません。"

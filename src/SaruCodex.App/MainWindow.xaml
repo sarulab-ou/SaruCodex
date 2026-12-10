@@ -77,6 +77,10 @@
               <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding Message.Tooltip}"/></Style></DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="取得元" Binding="{Binding SourceLabel}" SortMemberPath="SourceLabel" Width="120" ElementStyle="{StaticResource CellText}"/>
+            <DataGridTextColumn Header="思考量" Binding="{Binding ReasoningEffort}" SortMemberPath="ReasoningEffort" Width="100" MinWidth="70">
+              <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Codexの保存DBに記録された思考量の設定値です。現在実行中の設定を保証しません。ChatGPT Webの思考量は未取得です。"/></Style></DataGridTextColumn.HeaderStyle>
+              <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource CellText}"><Setter Property="ToolTip" Value="{Binding ReasoningEffortTooltip}"/></Style></DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="更新日時" Binding="{Binding Updated}" Width="145" SortMemberPath="Record.UpdatedAt" ElementStyle="{StaticResource CellText}"/>
             <DataGridTextColumn x:Name="StatusColumn" Header="実行状態" Binding="{Binding Status}" SortMemberPath="Status" Width="155" Visibility="Collapsed" ElementStyle="{StaticResource CellText}"/>
           </DataGrid.Columns>

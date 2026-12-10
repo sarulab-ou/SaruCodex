@@ -120,6 +120,35 @@ internal static class HistoryTests
             Program.Equal(RuntimeState.Unknown, chat.State); Program.Check(chat.StateObservedAt is null); Program.Check(chat.Project is null);
             Program.Equal("保存preview", chat.Summary); Program.Equal(DateTimeOffset.FromUnixTimeMilliseconds(Stamp), chat.UpdatedAt);
         });
+        add("history reads saved reasoning effort across pages and refreshes without guessing missing values", async () =>
+        {
+            using var fixture = new Fixture();
+            foreach (string id in new[] { "low", "ultra", "future", "empty", "blank", "null", "changed-type" }) fixture.Insert(id);
+            fixture.Execute("ALTER TABLE threads ADD COLUMN reasoning_effort; "
+                + "UPDATE threads SET reasoning_effort='low' WHERE id='low'; "
+                + "UPDATE threads SET reasoning_effort='ultra' WHERE id='ultra'; "
+                + "UPDATE threads SET reasoning_effort='future-effort' WHERE id='future'; "
+                + "UPDATE threads SET reasoning_effort='' WHERE id='empty'; "
+                + "UPDATE threads SET reasoning_effort='   ' WHERE id='blank'; "
+                + "UPDATE threads SET reasoning_effort=42 WHERE id='changed-type';");
+            var provider = new SqliteHistoryProvider(fixture.Root);
+            var chats = new Dictionary<string, ChatRecord>(); string? cursor = null;
+            do
+            {
+                var page = await provider.ReadPageAsync(new HistoryQuery(PageSize: 2, Cursor: cursor), CancellationToken.None);
+                foreach (var chat in page.Chats) chats.Add(chat.Id, chat);
+                cursor = page.NextCursor;
+            } while (cursor is not null);
+            Program.Equal(7, chats.Count);
+            Program.Equal("low", chats["low"].ReasoningEffort);
+            Program.Equal("ultra", chats["ultra"].ReasoningEffort);
+            Program.Equal("future-effort", chats["future"].ReasoningEffort);
+            foreach (string id in new[] { "empty", "blank", "null", "changed-type" }) Program.Check(chats[id].ReasoningEffort is null);
+            Program.Check(chats.Values.All(chat => chat.State == RuntimeState.Unknown && chat.StateObservedAt is null));
+            fixture.Execute("UPDATE threads SET reasoning_effort='high' WHERE id='low'; UPDATE threads SET reasoning_effort=NULL WHERE id='ultra';");
+            var refreshed = (await provider.ReadPageAsync(new(), CancellationToken.None)).Chats.ToDictionary(chat => chat.Id);
+            Program.Equal("high", refreshed["low"].ReasoningEffort); Program.Check(refreshed["ultra"].ReasoningEffort is null);
+        });
         add("saved project names require exact normalized Windows folder matches", async () =>
         {
             using var fixture = new Fixture(); fixture.Execute(ProjectSchema);
@@ -310,6 +339,7 @@ internal static class HistoryTests
             using var fixture = new Fixture("CREATE TABLE threads(id TEXT,title TEXT,cwd TEXT,source TEXT,archived INTEGER,updated_at INTEGER); INSERT INTO threads VALUES('legacy','Legacy title','folder','vscode',0,1796612400);");
             var chat = (await Read(fixture)).Chats.Single(); Program.Equal("Legacy title", chat.Title); Program.Equal("", chat.Summary);
             Program.Equal(DateTimeOffset.FromUnixTimeMilliseconds(Stamp), chat.UpdatedAt);
+            Program.Check(chat.ReasoningEffort is null);
         });
         add("history schema with milliseconds only is supported", async () =>
         {

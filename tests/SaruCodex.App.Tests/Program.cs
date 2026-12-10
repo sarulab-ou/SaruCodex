@@ -69,11 +69,21 @@ internal static class Program
         });
         Test("source labels distinguish stale cache while unknown Web fields are not guessed", () =>
         {
-            var web = new ChatRow(Row("id", "Web").Record with { Source = ChatSource.ChatGpt, AccountScope = "a", Project = "project-id" }, false);
+            var web = new ChatRow(Row("id", "Web").Record with { Source = ChatSource.ChatGpt, AccountScope = "a", Project = "project-id", ReasoningEffort = "high" }, false);
             Equal("ChatGPT", web.SourceLabel); Equal("ChatGPT Web", web.ProjectReference); Equal("—", web.Location);
             Equal("ChatGPT（前回）", (web with { Stale = true }).SourceLabel);
             Equal("Codex", Row("id", "Codex").SourceLabel);
             Check(web.ProjectReferenceTooltip.Contains("取得していません"));
+            Equal("未取得", web.ReasoningEffort); Check(web.ReasoningEffortTooltip.Contains("取得していません"));
+            var codex = Row("id", "Codex");
+            foreach (var value in new string?[] { null, "", " \t" })
+                Equal("未取得", (codex with { Record = codex.Record with { ReasoningEffort = value } }).ReasoningEffort);
+            foreach (var value in new[] { "low", "high", "ultra", "future-effort" })
+            {
+                var saved = codex with { Record = codex.Record with { ReasoningEffort = value } };
+                Equal(value, saved.ReasoningEffort); Check(saved.ReasoningEffortTooltip.Contains("現在実行中の設定を保証しません"));
+                Check((saved with { Stale = true }).ReasoningEffortTooltip.Contains("前回取得した値"));
+            }
         });
         Test("history filter ComboBox maps display positions through SelectedValue rather than enum ordinals", () =>
         {
@@ -166,6 +176,20 @@ internal static class Program
             fixture.Grid.ClickHeader(fixture.Title); Sequence(["a", "b"], fixture.Ids);
             fixture.Controller.SetRows([Row("c", "same"), Row("b", "same"), Row("a", "same")]);
             Sequence(["a", "b", "c"], fixture.Ids);
+        });
+        Test("saved reasoning effort sorting follows changed metadata after refresh without losing selection", () =>
+        {
+            var fixture = new GridFixture(); var first = Row("first", "A"); var second = Row("second", "B");
+            first = first with { Record = first.Record with { ReasoningEffort = "low" } };
+            second = second with { Record = second.Record with { ReasoningEffort = "high" } };
+            fixture.Controller.SetRows([first, second]); fixture.Grid.ClickHeader(fixture.Columns["ReasoningEffort"]);
+            Sequence(["second", "first"], fixture.Ids); fixture.Grid.SelectedItem = second;
+            var refreshed = second with { Record = second.Record with { ReasoningEffort = "ultra" } };
+            fixture.Controller.SetRows([first, refreshed]);
+            Sequence(["first", "second"], fixture.Ids); Check(ReferenceEquals(refreshed, fixture.Grid.SelectedItem));
+            fixture.AssertArrow("ReasoningEffort", ListSortDirection.Ascending);
+            fixture.Grid.ClickHeader(fixture.Columns["ReasoningEffort"]);
+            Sequence(["second", "first"], fixture.Ids); fixture.AssertArrow("ReasoningEffort", ListSortDirection.Descending);
         });
         Test("pinned chats precede newer unpinned chats while both groups keep updated descending", () =>
         {
@@ -343,6 +367,7 @@ internal static class Program
             Equal(111d, fixture.Status.Width.Value); Equal(222d, fixture.Title.Width.Value);
             Equal(444d, fixture.Updated.Width.Value);
             Equal(190d, fixture.Project.Width.Value);
+            Equal(100d, fixture.Columns["ReasoningEffort"].Width.Value);
         });
         Test("column width dictionary ignores removed folder and follows identity across column order changes", () =>
         {
@@ -350,11 +375,11 @@ internal static class Program
             first.Controller.RestoreColumnWidths(new Dictionary<string, double>
             {
                 ["Title"] = 321, ["ProjectReference"] = 234, ["Location"] = 345,
-                [ChatGridController.UpdatedMember] = 167, ["Status"] = 156
+                [ChatGridController.UpdatedMember] = 167, ["Status"] = 156, ["ReasoningEffort"] = 123
             }, null);
             first.Controller.SetRuntimeAvailability(true); first.Layout();
             var captured = first.Controller.CaptureColumnWidths();
-            Equal(4, captured.Count); Equal(234d, captured["ProjectReference"]);
+            Equal(5, captured.Count); Equal(234d, captured["ProjectReference"]); Equal(123d, captured["ReasoningEffort"]);
             Check(!captured.ContainsKey("Location"));
             var second = new GridFixture(reverseColumns: true);
             second.Title.DisplayIndex = 1; second.Project.DisplayIndex = 0;
@@ -453,7 +478,7 @@ internal static class Program
 
         public GridFixture(bool reverseColumns = false)
         {
-            foreach (var (member, width) in new[] { ("Title", 260d), ("ProjectReference", 190d), (ChatGridController.UpdatedMember, 145d), ("Status", 155d) })
+            foreach (var (member, width) in new[] { ("Title", 260d), ("ProjectReference", 190d), ("ReasoningEffort", 100d), (ChatGridController.UpdatedMember, 145d), ("Status", 155d) })
                 Columns.Add(member, new DataGridTextColumn { Header = member, Binding = new Binding(member), SortMemberPath = member, Width = width });
             foreach (var column in reverseColumns ? Columns.Values.Reverse() : Columns.Values) Grid.Columns.Add(column);
             Status.Visibility = Visibility.Collapsed;
