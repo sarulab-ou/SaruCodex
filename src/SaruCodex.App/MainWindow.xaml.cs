@@ -271,6 +271,7 @@ public partial class MainWindow : Window
         Show();
         Activate();
         SetForegroundWindow(new WindowInteropHelper(this).Handle);
+        if (maximize) SearchBox.Clear();
         SearchBox.Focus(); SearchBox.SelectAll();
         if (!_busy && _ready && DateTimeOffset.Now - (_lastAttempt ?? DateTimeOffset.MinValue) > TimeSpan.FromSeconds(30))
             _ = LoadAsync(false);
@@ -391,7 +392,12 @@ public partial class MainWindow : Window
     private async void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.F5) { e.Handled = true; await LoadAsync(false); }
-        else if (e.Key is Key.F or Key.L && Keyboard.Modifiers == ModifierKeys.Control) { SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; }
+        else if (e.Key is Key.F or Key.L && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (e.Key == Key.F) SearchBox.Clear();
+            SearchBox.Focus(); SearchBox.SelectAll();
+            e.Handled = true;
+        }
         else if (e.Key == Key.Enter && ChatGrid.IsKeyboardFocusWithin && !IsInsideButton(e.OriginalSource as DependencyObject)) { OpenSelected(); e.Handled = true; }
         else if (e.Key == Key.Escape) { Hide(); e.Handled = true; }
         else if (e.Key is Key.Down or Key.Enter && SearchBox.IsKeyboardFocusWithin && !_busy && ChatGrid.Items.Count > 0)
@@ -404,7 +410,7 @@ public partial class MainWindow : Window
         }
     }
     private void Usage_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "タイトル・保存された説明・作業フォルダを検索できます。\n☆: 一覧の上に固定　★: 固定を解除\n固定はSaruCodexだけに保存され、検索・絞り込み条件を守ります。\n\nCtrl+F / Ctrl+L: 検索　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化して表示（有効化した場合）\nEnter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
+        "タイトル・保存された説明・作業フォルダを検索できます。\n☆: 一覧の上に固定　★: 固定を解除\n固定はSaruCodexだけに保存され、検索・絞り込み条件を守ります。\n\nCtrl+F: 検索キーワードを消して検索欄へ移動\nCtrl+L: 検索欄へ移動して全選択　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化し、検索キーワードを消して検索欄へ移動（有効化した場合）\nEnter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
         "SaruCodexの使い方", MessageBoxButton.OK, MessageBoxImage.Information);
     private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
         $"SaruCodex {UpdateWindow.CurrentVersion}\nWindows版Codexの外付けチャット管理アプリ\n\n既存のCodexが会話・実行・認証・承認を担当します。\nSaruCodexは独立した非公式の管理アプリです。",
