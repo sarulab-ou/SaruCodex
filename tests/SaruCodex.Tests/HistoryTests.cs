@@ -149,6 +149,38 @@ internal static class HistoryTests
             var refreshed = (await provider.ReadPageAsync(new(), CancellationToken.None)).Chats.ToDictionary(chat => chat.Id);
             Program.Equal("high", refreshed["low"].ReasoningEffort); Program.Check(refreshed["ultra"].ReasoningEffort is null);
         });
+        add("history reads saved models across pages and refreshes without substituting the provider", async () =>
+        {
+            using var fixture = new Fixture();
+            foreach (string id in new[] { "known", "future", "padded", "empty", "blank", "null", "number", "blob" }) fixture.Insert(id);
+            fixture.Execute("ALTER TABLE threads ADD COLUMN model_provider TEXT; UPDATE threads SET model_provider='openai';");
+            Program.Check((await Read(fixture)).Chats.All(chat => chat.Model is null));
+            fixture.Execute("ALTER TABLE threads ADD COLUMN model; "
+                + "UPDATE threads SET model='gpt-6-astra' WHERE id='known'; "
+                + "UPDATE threads SET model='future-model' WHERE id='future'; "
+                + "UPDATE threads SET model='  custom-model  ' WHERE id='padded'; "
+                + "UPDATE threads SET model='' WHERE id='empty'; "
+                + "UPDATE threads SET model='   ' WHERE id='blank'; "
+                + "UPDATE threads SET model=42 WHERE id='number'; "
+                + "UPDATE threads SET model=X'4142' WHERE id='blob';");
+            var provider = new SqliteHistoryProvider(fixture.Root);
+            var chats = new Dictionary<string, ChatRecord>(); string? cursor = null;
+            do
+            {
+                var page = await provider.ReadPageAsync(new HistoryQuery(PageSize: 2, Cursor: cursor), CancellationToken.None);
+                foreach (var chat in page.Chats) chats.Add(chat.Id, chat);
+                cursor = page.NextCursor;
+            } while (cursor is not null);
+            Program.Equal(8, chats.Count);
+            Program.Equal("gpt-6-astra", chats["known"].Model);
+            Program.Equal("future-model", chats["future"].Model);
+            Program.Equal("custom-model", chats["padded"].Model);
+            foreach (string id in new[] { "empty", "blank", "null", "number", "blob" }) Program.Check(chats[id].Model is null);
+            Program.Check(chats.Values.All(chat => chat.State == RuntimeState.Unknown && chat.StateObservedAt is null));
+            fixture.Execute("UPDATE threads SET model='gpt-6.2-sol' WHERE id='known'; UPDATE threads SET model=NULL WHERE id='future';");
+            var refreshed = (await provider.ReadPageAsync(new(), CancellationToken.None)).Chats.ToDictionary(chat => chat.Id);
+            Program.Equal("gpt-6.2-sol", refreshed["known"].Model); Program.Check(refreshed["future"].Model is null);
+        });
         add("saved project names require exact normalized Windows folder matches", async () =>
         {
             using var fixture = new Fixture(); fixture.Execute(ProjectSchema);
@@ -340,6 +372,7 @@ internal static class HistoryTests
             var chat = (await Read(fixture)).Chats.Single(); Program.Equal("Legacy title", chat.Title); Program.Equal("", chat.Summary);
             Program.Equal(DateTimeOffset.FromUnixTimeMilliseconds(Stamp), chat.UpdatedAt);
             Program.Check(chat.ReasoningEffort is null);
+            Program.Check(chat.Model is null);
         });
         add("history schema with milliseconds only is supported", async () =>
         {

@@ -13,7 +13,7 @@ public sealed record ChatRecord(
     RuntimeState State = RuntimeState.Unknown, DateTimeOffset? StateObservedAt = null,
     string? Host = null, string? ProjectReferenceName = null,
     ChatSource Source = ChatSource.Codex, string? AccountScope = null, string? RolloutPath = null,
-    string? ReasoningEffort = null)
+    string? ReasoningEffort = null, string? Model = null)
 {
     public string Key => ChatIdentity.Prefix(Source, AccountScope) + Id;
 }
