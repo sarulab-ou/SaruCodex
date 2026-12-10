@@ -275,21 +275,33 @@ public partial class MainWindow : Window
         Activate();
         SetForegroundWindow(new WindowInteropHelper(this).Handle);
         _gridController.CancelSearchNavigation();
-        if (maximize) SearchBox.Clear();
-        FocusSelectedChat();
+        if (maximize)
+        {
+            SearchBox.Clear();
+            // Set keyboard focus after Windows and WPF finish restoring the window's focus.
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (CanFocusWindow) FocusSearch();
+            }, DispatcherPriority.Input);
+        }
+        else FocusSelectedChat();
         if (!_busy && _ready && DateTimeOffset.Now - (_lastAttempt ?? DateTimeOffset.MinValue) > TimeSpan.FromSeconds(30))
             _ = LoadAsync(false);
     }
 
+    private bool CanFocusWindow => !_closed && IsActive && IsVisible && IsEnabled;
+
     private void FocusSelectedChat()
     {
-        if (_closed || !IsActive || !IsVisible || !IsEnabled) return;
+        if (!CanFocusWindow) return;
         _gridController.CancelSearchNavigation();
-        if (!_gridController.FocusSelectedRow())
-        {
-            SearchBox.Focus();
-            SearchBox.SelectAll();
-        }
+        if (!_gridController.FocusSelectedRow()) FocusSearch();
+    }
+
+    private void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
     }
 
     private void Query_Changed(object sender, TextChangedEventArgs e) => ScheduleQuery();
@@ -412,7 +424,7 @@ public partial class MainWindow : Window
         {
             _gridController.CancelSearchNavigation();
             if (e.Key == Key.F) SearchBox.Clear();
-            SearchBox.Focus(); SearchBox.SelectAll();
+            FocusSearch();
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && ChatGrid.IsKeyboardFocusWithin && !IsInsideButton(e.OriginalSource as DependencyObject)) { OpenSelected(); e.Handled = true; }
@@ -433,7 +445,7 @@ public partial class MainWindow : Window
         }
     }
     private void Usage_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "タイトル・保存された説明・作業フォルダを検索できます。\n☆: 一覧の上に固定　★: 固定を解除\n固定はSaruCodexだけに保存され、検索・絞り込み条件を守ります。\n\nCtrl+F: 検索キーワードを消して検索欄へ移動\nCtrl+L: 検索欄へ移動して全選択　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化し、検索キーワードを消して選択行へ移動（有効化した場合）\n検索欄で↓ / ↑: 一覧の先頭 / 末尾へ移動（読み込み中は完了後に移動）\n一覧で↓ / ↑: 行を移動　Enter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nアプリへ戻ったとき: 選択行へフォーカス（未選択なら先頭）\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
+        "タイトル・保存された説明・作業フォルダを検索できます。\n☆: 一覧の上に固定　★: 固定を解除\n固定はSaruCodexだけに保存され、検索・絞り込み条件を守ります。\n\nCtrl+F: 検索キーワードを消して検索欄へ移動\nCtrl+L: 検索欄へ移動して全選択　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化し、検索キーワードを消して検索欄へ移動（有効化した場合）\n検索欄で↓ / ↑: 一覧の先頭 / 末尾へ移動（読み込み中は完了後に移動）\n一覧で↓ / ↑: 行を移動　Enter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nAlt+Tabやトレイから戻ったとき: 選択行へフォーカス（未選択なら先頭）\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
         "SaruCodexの使い方", MessageBoxButton.OK, MessageBoxImage.Information);
     private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
         $"SaruCodex {UpdateWindow.CurrentVersion}\nWindows版Codexの外付けチャット管理アプリ\n\n既存のCodexが会話・実行・認証・承認を担当します。\nSaruCodexは独立した非公式の管理アプリです。",

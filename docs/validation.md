@@ -349,6 +349,11 @@ ChatGPTクラウドで新規作成・改名・削除・アーカイブした後�
 - ZIPは106,095,523 bytes、SHA-256 `70bb94feac1138c646b759f854ba740d3817548e9b3d5977447280058b5cf090`。初回用NSISは81,769,741 bytes、SHA-256 `ef33c2bef7f4617b1fff55f83a0d87d53ae190d6e4118b6c93a195ff593ca25f`。SHA256SUMS.txtとの一致を確認しました。
 - 既存Codexと起動中SaruCodexの停止・設定変更は行っていません。[v0.1.13リリースノート](releases/v0.1.13.md) に公開する変更内容を記載しています。
 
+## v0.1.14 Ctrl+Alt+Cで検索欄へフォーカス（2026-12-11）
+
+- Ctrl+Alt+Cで前面に最大化し、検索キーワードを消して検索欄へフォーカスします。Alt+Tab・トレイ・二重起動で戻る場合は選択行にフォーカスします。
+- Windows Releaseビルドは警告0・エラー0、Core162件・WPF42件の計204件が成功しました。試用版は `artifacts/hotkey-search-focus/win-x64/SaruCodex.exe` です。実キー操作は未確認です。
+
 ## 未実施の条件
 
 - Codex を終了・再起動・更新した状態からの実機復旧。
