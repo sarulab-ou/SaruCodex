@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 
 namespace SaruCodex.App;
 
@@ -18,6 +19,7 @@ public sealed class ChatGridController
     private ListCollectionView _view;
     private string _sortMember = UpdatedMember;
     private ListSortDirection _sortDirection = ListSortDirection.Descending;
+    private bool? _pendingSearchBoundary;
 
     public ChatGridController(DataGrid grid, DataGridColumn stateColumn)
     {
@@ -38,11 +40,13 @@ public sealed class ChatGridController
     {
         if (_rows.SequenceEqual(rows)) return;
         var selectedId = (_grid.SelectedItem as ChatRow)?.Record.Key;
+        var restoreFocus = _grid.IsKeyboardFocusWithin && Window.GetWindow(_grid)?.IsActive == true;
         _rows = rows;
         _view = new ListCollectionView(rows);
         _grid.ItemsSource = _view;
         ApplySort();
         if (selectedId is not null) _grid.SelectedItem = rows.FirstOrDefault(row => row.Record.Key == selectedId);
+        if (restoreFocus) FocusSelectedRow();
     }
 
     public void SortBy(string member, ListSortDirection direction)
@@ -51,6 +55,44 @@ public sealed class ChatGridController
         _sortMember = member;
         _sortDirection = direction;
         ApplySort();
+    }
+
+    public void RequestSearchNavigation(bool last) => _pendingSearchBoundary = last;
+
+    public void CancelSearchNavigation() => _pendingSearchBoundary = null;
+
+    public void CompleteSearchNavigation(bool searchHasFocus)
+    {
+        var last = _pendingSearchBoundary;
+        _pendingSearchBoundary = null;
+        if (!searchHasFocus || last is null || _grid.Items.Count == 0) return;
+        FocusItem(_grid.Items[last.Value ? _grid.Items.Count - 1 : 0]);
+    }
+
+    public bool FocusSelectedRow() => _grid.Items.Count > 0 && FocusItem(_grid.SelectedItem ?? _grid.Items[0]);
+
+    private bool FocusItem(object item)
+    {
+        var column = _grid.Columns.FirstOrDefault(column => column.Visibility == Visibility.Visible
+            && column.SortMemberPath == nameof(ChatRow.Title));
+        if (column is null) return false;
+        _grid.SelectedItem = item;
+        _grid.CurrentCell = new DataGridCellInfo(item, column);
+        _grid.ScrollIntoView(item, column);
+        _grid.UpdateLayout();
+        _grid.Focus();
+        // Focus the title cell rather than the pin button or a previously current cell.
+        if (_grid.ItemContainerGenerator.ContainerFromItem(item) is DataGridRow row)
+            FindCell(row, column)?.Focus();
+        return true;
+    }
+
+    private static DataGridCell? FindCell(DependencyObject parent, DataGridColumn column)
+    {
+        if (parent is DataGridCell cell) return cell.Column == column ? cell : null;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (FindCell(VisualTreeHelper.GetChild(parent, i), column) is { } match) return match;
+        return null;
     }
 
     private void ApplySort()

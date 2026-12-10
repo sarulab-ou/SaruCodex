@@ -177,6 +177,107 @@ internal static class Program
             fixture.Controller.SetRows([Row("c", "same"), Row("b", "same"), Row("a", "same")]);
             Sequence(["a", "b", "c"], fixture.Ids);
         });
+        Test("search arrows select displayed boundaries and align the title cell under pinning and sorting", () =>
+        {
+            var fixture = new GridFixture(reverseColumns: true);
+            var alpha = Row("a", "Alpha");
+            fixture.Controller.SetRows([
+                alpha, Row("pinned-z", "Zulu") with { IsPinned = true },
+                Row("y", "Yankee"), Row("pinned-b", "Bravo") with { IsPinned = true }
+            ]);
+            fixture.Grid.ClickHeader(fixture.Title); fixture.Layout();
+            fixture.Grid.SelectedItem = alpha;
+            fixture.Grid.CurrentCell = new DataGridCellInfo(alpha, fixture.Project);
+            fixture.Controller.RequestSearchNavigation(last: false);
+            Check(ReferenceEquals(alpha, fixture.Grid.SelectedItem));
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            fixture.AssertCurrentTitleRow("pinned-b");
+            fixture.Controller.RequestSearchNavigation(last: true);
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            fixture.AssertCurrentTitleRow("y");
+            fixture.Grid.ClickHeader(fixture.Title);
+            fixture.Controller.RequestSearchNavigation(last: false);
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            fixture.AssertCurrentTitleRow("pinned-z");
+        });
+        Test("search arrows wait for replacement results and consume only the latest pending direction", () =>
+        {
+            var fixture = new GridFixture(); var old = Row("old", "Previous search");
+            fixture.Controller.SetRows([old]); fixture.Grid.SelectedItem = old;
+            fixture.Grid.CurrentCell = new DataGridCellInfo(old, fixture.Project);
+            fixture.Controller.RequestSearchNavigation(last: false);
+            fixture.Controller.RequestSearchNavigation(last: true);
+            Check(ReferenceEquals(old, fixture.Grid.SelectedItem));
+            Check(ReferenceEquals(fixture.Project, fixture.Grid.CurrentCell.Column));
+            var alpha = Row("new-a", "Alpha");
+            fixture.Controller.SetRows([Row("new-z", "Zulu"), alpha, Row("new-m", "Mike")]);
+            fixture.Grid.ClickHeader(fixture.Title); fixture.Layout();
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            fixture.AssertCurrentTitleRow("new-z");
+            fixture.Grid.SelectedItem = alpha;
+            fixture.Grid.CurrentCell = new DataGridCellInfo(alpha, fixture.Project);
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            Check(ReferenceEquals(alpha, fixture.Grid.SelectedItem));
+            Check(ReferenceEquals(fixture.Project, fixture.Grid.CurrentCell.Column));
+        });
+        Test("cancelled search arrows and loss of search focus cannot later steal row selection", () =>
+        {
+            var fixture = new GridFixture(); var selected = Row("selected", "Zulu");
+            fixture.Controller.SetRows([selected, Row("first", "Alpha")]); fixture.Grid.ClickHeader(fixture.Title);
+            fixture.Grid.SelectedItem = selected; fixture.Grid.CurrentCell = new DataGridCellInfo(selected, fixture.Project);
+            fixture.Controller.RequestSearchNavigation(last: false);
+            fixture.Controller.CancelSearchNavigation();
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            Check(ReferenceEquals(selected, fixture.Grid.SelectedItem));
+            Check(ReferenceEquals(fixture.Project, fixture.Grid.CurrentCell.Column));
+            fixture.Controller.RequestSearchNavigation(last: false);
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: false);
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            Check(ReferenceEquals(selected, fixture.Grid.SelectedItem));
+            Check(ReferenceEquals(fixture.Project, fixture.Grid.CurrentCell.Column));
+        });
+        Test("search arrows on empty results do not leave a pending selection for a later search", () =>
+        {
+            var fixture = new GridFixture(); fixture.Controller.SetRows([]);
+            foreach (bool last in new[] { false, true })
+            {
+                fixture.Controller.RequestSearchNavigation(last);
+                fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+                Check(fixture.Grid.SelectedItem is null); Check(!fixture.Grid.CurrentCell.IsValid);
+            }
+            fixture.Controller.SetRows([Row("later", "Later search")]);
+            fixture.Controller.CompleteSearchNavigation(searchHasFocus: true);
+            Check(fixture.Grid.SelectedItem is null);
+        });
+        Test("returning focus to the list retains the selected row and its replacement after refresh", () =>
+        {
+            var fixture = new GridFixture(reverseColumns: true); var selected = Row("selected", "Zulu");
+            fixture.Controller.SetRows([selected, Row("first", "Alpha"), Row("middle", "Mike")]);
+            fixture.Grid.ClickHeader(fixture.Title); fixture.Layout();
+            fixture.Grid.SelectedItem = selected; fixture.Grid.CurrentCell = new DataGridCellInfo(selected, fixture.Project);
+            Check(fixture.Controller.FocusSelectedRow()); fixture.AssertCurrentTitleRow("selected");
+            Equal(2, fixture.Grid.SelectedIndex);
+            var replacement = selected with { Record = selected.Record with { Title = "Bravo", UpdatedAt = Now.AddMinutes(10) } };
+            fixture.Controller.SetRows([Row("middle", "Mike"), replacement, Row("first", "Alpha")]);
+            fixture.Layout();
+            Check(fixture.Controller.FocusSelectedRow()); fixture.AssertCurrentTitleRow("selected");
+            Check(ReferenceEquals(replacement, fixture.Grid.SelectedItem)); Equal(1, fixture.Grid.SelectedIndex);
+        });
+        Test("returning focus without a selection uses the displayed first row and safely handles no results", () =>
+        {
+            var fixture = new GridFixture();
+            Check(!fixture.Controller.FocusSelectedRow());
+            Check(fixture.Grid.SelectedItem is null); Check(!fixture.Grid.CurrentCell.IsValid);
+            fixture.Controller.SetRows([
+                Row("newest", "Newest", minute: 100),
+                Row("pinned", "Pinned", minute: -100) with { IsPinned = true }
+            ]);
+            fixture.Layout(); Check(fixture.Grid.SelectedItem is null);
+            Check(fixture.Controller.FocusSelectedRow()); fixture.AssertCurrentTitleRow("pinned");
+            Equal(0, fixture.Grid.SelectedIndex);
+            fixture.Controller.SetRows([]);
+            Check(!fixture.Controller.FocusSelectedRow()); Check(fixture.Grid.SelectedItem is null);
+        });
         Test("saved reasoning effort sorting follows changed metadata after refresh without losing selection", () =>
         {
             var fixture = new GridFixture(); var first = Row("first", "A"); var second = Row("second", "B");
@@ -492,6 +593,12 @@ internal static class Program
         {
             Equal((ListSortDirection?)direction, Columns[member].SortDirection);
             Equal(1, Grid.Columns.Count(column => column.SortDirection is not null));
+        }
+        public void AssertCurrentTitleRow(string id)
+        {
+            Equal(id, ((ChatRow)Grid.SelectedItem).Record.Id);
+            Check(ReferenceEquals(Grid.SelectedItem, Grid.CurrentCell.Item));
+            Check(ReferenceEquals(Title, Grid.CurrentCell.Column));
         }
     }
 }

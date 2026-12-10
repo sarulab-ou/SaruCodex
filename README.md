@@ -2,7 +2,7 @@
 
 既存の Windows 版 Codex の保存チャットと、Codexが保持するChatGPT Webの一覧キャッシュを検索し、元のチャットへ移動するための外付けWindowsアプリです。日本語 UI、C# / .NET 10 / WPF で実装しています。
 
-最新版は **[v0.1.11](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.11)** です。一覧に「思考量」列を追加し、Codexの保存された思考量設定を表示します。v0.1.4以降の「ヘルプ(H) → 更新を確認」からZIP方式で更新できます。
+最新版は **[v0.1.12](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.12)** です。アプリへ戻ると選択行へフォーカスし、すぐに↑・↓で移動できます。検索欄からも↑・↓で一覧へ移れます。v0.1.4以降の「ヘルプ(H) → 更新を確認」からZIP方式で更新できます。
 
 **初版は保存履歴の閲覧・検索・元チャットへの移動に集中します。** 実行状態の取得・表示は行わず、利用できない絞り込みや未対応の常時表示も出しません。連携調査の結果と制約は [Codex 連携方式](docs/codex-integration.md) を参照してください。
 
@@ -10,9 +10,9 @@
 
 ## インストール・起動
 
-[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.11/SaruCodex_0.1.11_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.11/SaruCodex_0.1.11_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.11/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
+[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.12/SaruCodex_0.1.12_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.12/SaruCodex_0.1.12_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.12/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
 
-ダウンロードした `SaruCodex_0.1.11_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
+ダウンロードした `SaruCodex_0.1.12_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
 
 1. インストーラーを実行します。既定では現在のユーザーの `%LOCALAPPDATA%\Programs\SaruCodex` にインストールされ、管理者権限は不要です。
 2. スタートメニューの **SaruCodex** から開きます。デスクトップのショートカットはインストール完了画面で任意に作成できます。
@@ -122,20 +122,25 @@ dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --co
 | --- | --- |
 | `Ctrl + F` | 検索キーワードを消して検索欄へ移動 |
 | `Ctrl + L` | 検索欄へ移動して全選択 |
-| 検索欄で `↓` / `Enter` | 先頭の結果を選択 / 開く |
+| 検索欄で `↓` / `↑` | 一覧の先頭 / 末尾へフォーカスを移動。その後は上下キーで行を選択 |
+| 検索欄で `Enter` | 読み込み完了後、先頭の結果を開く |
 | `F5` / 表示 → 一覧を再読み込み | 保存履歴を再取得 |
 | 行を選択して `Enter` | 取得元に応じてCodexまたはChatGPTで開く |
 | 星ボタンを選択して `Space` / `Enter` | 上部固定・解除（元チャットは開かない） |
 | 行をダブルクリック / 「Codexで開く」「ChatGPTで開く」 | 取得元の元チャットを開く |
 | 行を右クリック → 「URLをコピー」 | その行のCodex URLまたはChatGPT URLをクリップボードへコピー |
 | 表示 → トレイへ格納 / ウィンドウの最小化 | ウィンドウをトレイへ格納 |
-| トレイをクリック / 右クリックから「一覧を表示」 | ウィンドウを復帰 |
-| `Ctrl + Alt + C` | 有効化した場合のみ一覧を最前面に最大化し、検索キーワードを消して検索欄へ移動 |
-| 二重起動 | 既存の SaruCodex ウィンドウを復帰 |
+| トレイをクリック / 右クリックから「一覧を表示」 | ウィンドウを復帰し、選択行へフォーカス |
+| `Ctrl + Alt + C` | 有効化した場合のみ一覧を最前面に最大化し、検索キーワードを消して選択行へフォーカス |
+| 二重起動 / Alt+Tabなどでアプリへ戻る | 既存ウィンドウの選択行へフォーカス |
 | ウィンドウの `×` / `Esc` | トレイへ格納して常駐を続ける |
 | ファイル → 終了 / トレイの「SaruCodexを終了」 | SaruCodex を終了 |
 
-グローバルショートカットは初期状態では無効です。下部の「Ctrl + Alt + C で最前面・最大化」で有効化できます。他アプリが使用中の場合は登録できない理由を表示します。Ctrl+Alt+Cは隠れた状態・最小化した状態からも最大化して前面へ戻し、検索キーワードを消して検索欄へフォーカスします。Ctrl+Fも検索キーワードを消して検索欄へ移動します。常に最前面へ固定する設定ではありません。トレイや二重起動による復帰では既存のサイズと検索キーワードを保ちます。SaruCodex の終了は、Codex やそこで実行中のチャットを終了しません。
+グローバルショートカットは初期状態では無効です。下部の「Ctrl + Alt + C で最前面・最大化」で有効化できます。他アプリが使用中の場合は登録できない理由を表示します。Ctrl+Alt+Cは隠れた状態・最小化した状態からも最大化して前面へ戻し、検索キーワードを消して選択行へフォーカスします。Ctrl+Fは検索キーワードを消して検索欄へ移動します。常に最前面へ固定する設定ではありません。トレイや二重起動による復帰では既存のサイズと検索キーワードを保ちます。SaruCodex の終了は、Codex やそこで実行中のチャットを終了しません。
+
+Alt+Tabなどでアプリへ戻ったときも選択中の行にフォーカスし、上下キーですぐに移動できます。未選択なら表示順の先頭、一覧が空なら検索欄へ移ります。一覧を操作中に再読み込みされた場合も、同じチャットが残っていれば選択とフォーカスを保ちます。
+
+検索欄で↑・↓を押したときに検索・読み込みが進行中なら、結果が更新されてから一覧へ移ります。0件なら検索欄に留まります。待っている間に文字を入力し直した場合や別の場所へフォーカスを移した場合は、保留した移動を取り消します。Ctrl/Alt/Shift付きの矢印キーはこの移動に使いません。
 
 「Windowsサインイン時に常駐」は任意で有効化できます。有効にすると現在のユーザーの Windows 自動起動に SaruCodex だけを登録し、ログイン時はトレイで待機します。初期状態は無効です。`SaruCodex.exe --background` でもトレイへ格納して起動できます。
 

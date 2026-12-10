@@ -49,6 +49,8 @@ public partial class MainWindow : Window
         _messagePreviews = new MessagePreviewController(new RolloutMessageProvider(_settings.CodexHome));
         InitializeComponent();
         _gridController = new ChatGridController(ChatGrid, StatusColumn);
+        SearchBox.LostKeyboardFocus += (_, _) => _gridController.CancelSearchNavigation();
+        Activated += (_, _) => FocusSelectedChat();
         Width = Math.Clamp(_settings.Width, MinWidth, Math.Max(MinWidth, SystemParameters.WorkArea.Width));
         Height = Math.Clamp(_settings.Height, MinHeight, Math.Max(MinHeight, SystemParameters.WorkArea.Height));
         _gridController.RestoreColumnWidths(_settings.ColumnWidthsById, _settings.ColumnWidths);
@@ -77,7 +79,7 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) ScheduleMessageRead();
-            else { _messageTimer.Stop(); _ = _messagePreviews.LoadVisibleAsync(Array.Empty<string>()); }
+            else { _gridController.CancelSearchNavigation(); _messageTimer.Stop(); _ = _messagePreviews.LoadVisibleAsync(Array.Empty<string>()); }
         };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
         SourceInitialized += (_, _) =>
@@ -122,6 +124,7 @@ public partial class MainWindow : Window
                 _busy = false;
                 RefreshButton.IsEnabled = true;
                 Render();
+                _gridController.CompleteSearchNavigation(IsActive && IsVisible && SearchBox.IsKeyboardFocusWithin);
             }
             operation.Dispose();
             if (_operation == operation) _operation = null;
@@ -271,10 +274,22 @@ public partial class MainWindow : Window
         Show();
         Activate();
         SetForegroundWindow(new WindowInteropHelper(this).Handle);
+        _gridController.CancelSearchNavigation();
         if (maximize) SearchBox.Clear();
-        SearchBox.Focus(); SearchBox.SelectAll();
+        FocusSelectedChat();
         if (!_busy && _ready && DateTimeOffset.Now - (_lastAttempt ?? DateTimeOffset.MinValue) > TimeSpan.FromSeconds(30))
             _ = LoadAsync(false);
+    }
+
+    private void FocusSelectedChat()
+    {
+        if (_closed || !IsActive || !IsVisible || !IsEnabled) return;
+        _gridController.CancelSearchNavigation();
+        if (!_gridController.FocusSelectedRow())
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+        }
     }
 
     private void Query_Changed(object sender, TextChangedEventArgs e) => ScheduleQuery();
@@ -283,6 +298,7 @@ public partial class MainWindow : Window
     private void ScheduleQuery()
     {
         if (!_ready) return;
+        _gridController.CancelSearchNavigation();
         var superseded = _operation;
         _operation = null; // Search supersession is not a timeout or connection failure.
         superseded?.Cancel();
@@ -394,23 +410,30 @@ public partial class MainWindow : Window
         if (e.Key == Key.F5) { e.Handled = true; await LoadAsync(false); }
         else if (e.Key is Key.F or Key.L && Keyboard.Modifiers == ModifierKeys.Control)
         {
+            _gridController.CancelSearchNavigation();
             if (e.Key == Key.F) SearchBox.Clear();
             SearchBox.Focus(); SearchBox.SelectAll();
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && ChatGrid.IsKeyboardFocusWithin && !IsInsideButton(e.OriginalSource as DependencyObject)) { OpenSelected(); e.Handled = true; }
         else if (e.Key == Key.Escape) { Hide(); e.Handled = true; }
-        else if (e.Key is Key.Down or Key.Enter && SearchBox.IsKeyboardFocusWithin && !_busy && ChatGrid.Items.Count > 0)
+        else if (e.Key is Key.Up or Key.Down && Keyboard.Modifiers == ModifierKeys.None && SearchBox.IsKeyboardFocusWithin)
         {
-            ChatGrid.SelectedIndex = 0;
-            ChatGrid.ScrollIntoView(ChatGrid.SelectedItem);
-            ChatGrid.Focus();
-            if (e.Key == Key.Enter) OpenSelected();
+            e.Handled = true;
+            _gridController.RequestSearchNavigation(last: e.Key == Key.Up);
+            if (_searchTimer.IsEnabled) await LoadAsync(false);
+            else if (!_busy) _gridController.CompleteSearchNavigation(IsActive && IsVisible && SearchBox.IsKeyboardFocusWithin);
+        }
+        else if (e.Key == Key.Enter && SearchBox.IsKeyboardFocusWithin && !_busy && !_searchTimer.IsEnabled && ChatGrid.Items.Count > 0)
+        {
+            _gridController.RequestSearchNavigation(last: false);
+            _gridController.CompleteSearchNavigation(IsActive && IsVisible && SearchBox.IsKeyboardFocusWithin);
+            OpenSelected();
             e.Handled = true;
         }
     }
     private void Usage_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "タイトル・保存された説明・作業フォルダを検索できます。\n☆: 一覧の上に固定　★: 固定を解除\n固定はSaruCodexだけに保存され、検索・絞り込み条件を守ります。\n\nCtrl+F: 検索キーワードを消して検索欄へ移動\nCtrl+L: 検索欄へ移動して全選択　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化し、検索キーワードを消して検索欄へ移動（有効化した場合）\nEnter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
+        "タイトル・保存された説明・作業フォルダを検索できます。\n☆: 一覧の上に固定　★: 固定を解除\n固定はSaruCodexだけに保存され、検索・絞り込み条件を守ります。\n\nCtrl+F: 検索キーワードを消して検索欄へ移動\nCtrl+L: 検索欄へ移動して全選択　F5: 一覧を再読み込み\nCtrl+Alt+C: 最前面に最大化し、検索キーワードを消して選択行へ移動（有効化した場合）\n検索欄で↓ / ↑: 一覧の先頭 / 末尾へ移動（読み込み中は完了後に移動）\n一覧で↓ / ↑: 行を移動　Enter / ダブルクリック: Codexで開く\n× / Esc / 最小化: トレイへ格納\nトレイのクリック: 一覧を表示\nアプリへ戻ったとき: 選択行へフォーカス（未選択なら先頭）\nファイル → 終了: SaruCodexだけ終了\n\n「すべて」「最近更新」「アーカイブ」で保存履歴を絞り込めます。\nヘルプ → 更新を確認: アプリの新しいバージョンを確認します。",
         "SaruCodexの使い方", MessageBoxButton.OK, MessageBoxImage.Information);
     private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
         $"SaruCodex {UpdateWindow.CurrentVersion}\nWindows版Codexの外付けチャット管理アプリ\n\n既存のCodexが会話・実行・認証・承認を担当します。\nSaruCodexは独立した非公式の管理アプリです。",
