@@ -2,7 +2,7 @@
 
 既存の Windows 版 Codex の保存チャットと、Codexが保持するChatGPT Webの一覧キャッシュを検索し、元のチャットへ移動するための外付けWindowsアプリです。日本語 UI、C# / .NET 10 / WPF で実装しています。
 
-更新から1時間以内のチャットは「更新日時」のセルを明るい緑で表示します。v0.1.4以降の「ヘルプ(H) → 更新を確認」からZIP方式で更新できます。[最新版 v0.1.15](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.15)
+更新から1時間以内のチャットは行全体を明るい緑で表示し、選択中は標準の選択色を優先します。v0.1.4以降の「ヘルプ(H) → 更新を確認」からZIP方式で更新できます。[最新版 v0.1.16](https://github.com/sarulab-ou/SaruCodex/releases/tag/v0.1.16)
 
 **初版は保存履歴の閲覧・検索・元チャットへの移動に集中します。** 実行状態の取得・表示は行わず、利用できない絞り込みや未対応の常時表示も出しません。連携調査の結果と制約は [Codex 連携方式](docs/codex-integration.md) を参照してください。
 
@@ -10,9 +10,9 @@
 
 ## インストール・起動
 
-[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.15/SaruCodex_0.1.15_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.15/SaruCodex_0.1.15_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.15/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
+[Windows x64 インストーラーをダウンロード](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.16/SaruCodex_0.1.16_x64-setup.exe) · [ZIP版](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.16/SaruCodex_0.1.16_win-x64.zip) · [SHA256SUMS.txt](https://github.com/sarulab-ou/SaruCodex/releases/download/v0.1.16/SHA256SUMS.txt) · [リリース一覧](https://github.com/sarulab-ou/SaruCodex/releases)
 
-ダウンロードした `SaruCodex_0.1.15_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
+ダウンロードした `SaruCodex_0.1.16_x64-setup.exe` を使用します。ローカルでビルドする場合はソースのバージョンに対応する `SaruCodex_<version>_x64-setup.exe` が `artifacts/installer/` に生成されます。
 
 1. インストーラーを実行します。既定では現在のユーザーの `%LOCALAPPDATA%\Programs\SaruCodex` にインストールされ、管理者権限は不要です。
 2. スタートメニューの **SaruCodex** から開きます。デスクトップのショートカットはインストール完了画面で任意に作成できます。
@@ -90,7 +90,7 @@ dotnet run --project .\tests\SaruCodex.App.Tests\SaruCodex.App.Tests.csproj --co
 - 標準の列順は **星 / プロジェクト / タイトル / 最新メッセージ / 取得元 / モデル / 思考量 / 更新日時** です。行の高さは36で、説明・種類・作業フォルダの列はありません。作業フォルダーは選択したチャットの詳細で確認できます。星以外の列幅調整、列並べ替え、列のソート（最新メッセージを除く）、ウィンドウサイズ変更ができます。
 - **☆をクリックすると上に固定、★をクリックすると解除**します。固定した行は常に先頭に並び、固定した行同士・それ以外の行同士では選択した並び順を使います。固定は即時保存され、再起動後も保たれます。最近100件に含まれない固定チャットも読み込みます。検索・アーカイブ・補助エージェント・最近更新の条件は固定した行にも適用されます。削除済みなど保存DBに見つからないIDは表示しません。
 - 初期表示は固定した行を先に置き、それぞれ更新日時の新しい順で、見出しに降順マークが付きます。見出しをクリックして選んだ並び順は、自動・手動更新と次ページの追加取得後も保たれます。ソート対象は読み込み済みの行で、追加取得は引き続き更新日時順です。アプリを起動し直すと更新日時の降順に戻ります。
-- 更新から1時間以内のチャットは「更新日時」のセルが明るい緑（`#00FF00`）になり、1時間を過ぎると通常の背景に戻ります。
+- 更新から1時間以内のチャットは行全体を明るい緑（`#00FF00`）で表示します。選択中は標準の青い選択表示が優先され、1時間を過ぎると緑の強調が解除されます。
 - タイトルは保存されている `name` をそのまま表示し、空の場合のみ `title` を使用します。実在する 4 チャットについて、この `name` が Codex 内部一覧のタイトルと一致しました。
 - 説明は選択時の詳細に表示します。保存 DB の `preview` を使用し、入力文を含む場合があるため表示は 180 字までに省略します。最新メッセージとは別の情報です。新しい AI 契約や API キーは不要です。
 - **最新メッセージ**は、ユーザー・AIを問わず最後に保存された発言の抜粋です。「ユーザー:」「AI:」を付け、AIの途中経過も含めます。Codexの保存ログを画面に見えている行だけ読み取り、一覧は240字、ツールチップと選択行の詳細は最大1000字まで表示します。表示はプレーンテキストで、内容をコマンドやHTMLとして実行しません。
