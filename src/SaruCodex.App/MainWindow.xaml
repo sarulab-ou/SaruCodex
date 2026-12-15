@@ -48,19 +48,30 @@
     </Grid>
     <Border Grid.Row="2" Background="White" BorderBrush="#DCE2EC" BorderThickness="1" CornerRadius="6">
       <Grid>
-        <DataGrid x:Name="ChatGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF0F5" RowHeight="36" ColumnHeaderHeight="40" FrozenColumnCount="1" BorderThickness="0" Background="White" AlternatingRowBackground="#FAFBFD" EnableRowVirtualization="True" EnableColumnVirtualization="True" SelectionChanged="Chat_Selected" MouseDoubleClick="Chat_DoubleClick" LoadingRow="Chat_LoadingRow" ScrollViewer.ScrollChanged="Chat_ScrollChanged" AutomationProperties.Name="チャット一覧">
+        <DataGrid x:Name="ChatGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF0F5" RowHeight="36" ColumnHeaderHeight="40" FrozenColumnCount="1" BorderThickness="0" Background="White" AlternationCount="2" EnableRowVirtualization="True" EnableColumnVirtualization="True" SelectionChanged="Chat_Selected" MouseDoubleClick="Chat_DoubleClick" LoadingRow="Chat_LoadingRow" ScrollViewer.ScrollChanged="Chat_ScrollChanged" AutomationProperties.Name="チャット一覧">
           <DataGrid.Resources><Style TargetType="DataGridColumnHeader"><Setter Property="Padding" Value="12,8"/><Setter Property="Background" Value="#EDF1F7"/><Setter Property="FontWeight" Value="SemiBold"/></Style><Style x:Key="CellText" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="10,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/></Style></DataGrid.Resources>
           <DataGrid.RowStyle>
             <Style TargetType="DataGridRow">
               <EventSetter Event="ContextMenuOpening" Handler="Chat_ContextMenuOpening"/>
               <Setter Property="ContextMenu" Value="{StaticResource ChatContextMenu}"/>
               <Style.Triggers>
+                <Trigger Property="AlternationIndex" Value="1">
+                  <Setter Property="Background" Value="#FAFBFD"/>
+                </Trigger>
                 <MultiDataTrigger>
                   <MultiDataTrigger.Conditions>
                     <Condition Binding="{Binding UpdatedWithinHour}" Value="True"/>
                     <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False"/>
                   </MultiDataTrigger.Conditions>
                   <Setter Property="Background" Value="#00FF00"/>
+                </MultiDataTrigger>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding UpdatedWithinHour}" Value="True"/>
+                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False"/>
+                    <Condition Binding="{Binding AlternationIndex, RelativeSource={RelativeSource Self}}" Value="1"/>
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Background" Value="#CBFFCB"/>
                 </MultiDataTrigger>
               </Style.Triggers>
             </Style>
