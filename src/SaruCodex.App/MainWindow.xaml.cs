@@ -210,11 +210,13 @@ public partial class MainWindow : Window
     {
         if (_closed || !_ready) return;
         var now = DateTimeOffset.Now;
+        var recentCutoff = now.AddHours(-1);
+        bool UpdatedWithinHour(ChatRecord chat) => chat.UpdatedAt >= recentCutoff && chat.UpdatedAt <= now;
         var codexRows = _codexSession.Chats.Select(chat => new ChatRow(chat, _codexSession.Error is not null, _settings.IsPinned(chat),
-            _messagePreviews.GetCell(chat, _codexSession.Error is not null)));
+            _messagePreviews.GetCell(chat, _codexSession.Error is not null), UpdatedWithinHour(chat)));
         var webRows = (_chatGptSession?.Chats ?? Array.Empty<ChatRecord>()).Select(chat =>
             new ChatRow(chat, _chatGptDiscoveryError is not null || _chatGptSession?.Error is not null, _settings.IsPinned(chat),
-                _messagePreviews.GetCell(chat, _chatGptDiscoveryError is not null || _chatGptSession?.Error is not null)));
+                _messagePreviews.GetCell(chat, _chatGptDiscoveryError is not null || _chatGptSession?.Error is not null), UpdatedWithinHour(chat)));
         var loaded = codexRows.Concat(webRows).DistinctBy(row => row.Record.Key, StringComparer.Ordinal)
             .Where(row => Sources == SourceFilter.All || (Sources == SourceFilter.Codex ? row.Record.Source == ChatSource.Codex : row.Record.Source == ChatSource.ChatGpt)).ToArray();
         var rows = loaded.Where(row => ChatMerge.Matches(row.Record, SearchBox.Text, Filter, SubagentsBox.IsChecked == true, now)).ToArray();
@@ -542,7 +544,8 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
 }
 
-public sealed record ChatRow(ChatRecord Record, bool Stale, bool IsPinned = false, MessagePreviewCell? Message = null)
+public sealed record ChatRow(ChatRecord Record, bool Stale, bool IsPinned = false, MessagePreviewCell? Message = null,
+    bool UpdatedWithinHour = false)
 {
     public string PinSymbol => IsPinned ? "★" : "☆";
     public string PinAction => IsPinned ? "上部固定を解除" : "上に固定";
